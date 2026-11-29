@@ -10,14 +10,15 @@ const path = require("path");
 const { runTests } = require("@vscode/test-electron");
 
 async function main() {
-    const extensionDevelopmentPath = path.resolve(__dirname, "..");
+    // the stand-in Python extension supplies the interpreter (COCONUT_TEST_PYTHON) the way the real one does
+    const extensionDevelopmentPath = [path.resolve(__dirname, ".."), path.resolve(__dirname, "fake-python-extension")];
     const extensionTestsPath = path.resolve(__dirname, "suite", "index.js");
     // copy the fixture so tests can't modify the checked-in files
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "coconut-vscode-test-"));
     fs.copyFileSync(path.join(__dirname, "fixture", "main.coco"), path.join(workspace, "main.coco"));
     fs.mkdirSync(path.join(workspace, ".vscode"));
     fs.writeFileSync(path.join(workspace, ".vscode", "settings.json"), JSON.stringify({
-        "coconut.languageServer.pythonPath": process.env.COCONUT_TEST_PYTHON || (process.platform === "win32" ? "python" : "python3"),
+        // no coconut.languageServer.pythonPath: like most users, take the interpreter from the Python extension
         // COCONUT_TEST_SERVER=coconut tests with Coconut's own 'coconut --lsp' (needs coconut[lsp])
         "coconut.languageServer.server": process.env.COCONUT_TEST_SERVER || "bundled",
     }));
@@ -25,7 +26,10 @@ async function main() {
         await runTests({
             extensionDevelopmentPath,
             extensionTestsPath,
-            extensionTestsEnv: { COCONUT_TEST_SERVER: process.env.COCONUT_TEST_SERVER || "bundled" },
+            extensionTestsEnv: {
+                COCONUT_TEST_SERVER: process.env.COCONUT_TEST_SERVER || "bundled",
+                COCONUT_TEST_PYTHON: process.env.COCONUT_TEST_PYTHON || (process.platform === "win32" ? "python" : "python3"),
+            },
             launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes"],
         });
     } catch (err) {

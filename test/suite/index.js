@@ -45,6 +45,19 @@ const tests = {
         assert.ok(diags.some((d) => d.message.includes("sys")), JSON.stringify(diags.map((d) => d.message)));
     },
 
+    async "exactly one language server answers"(doc) {
+        // the Python extension reports its interpreter during startup, restarting the language server while it's
+        // still starting; that used to leave two servers running, so every hover appeared twice
+        const position = positionOf(doc, "fmap", 1);
+        await waitFor("a hover", async () => {
+            const hovers = await vscode.commands.executeCommand("vscode.executeHoverProvider", doc.uri, position);
+            return hovers.length > 0;
+        });
+        await sleep(5000);  // give any second server time to come up
+        const hovers = await vscode.commands.executeCommand("vscode.executeHoverProvider", doc.uri, position);
+        assert.strictEqual(hovers.length, 1, hoverText(hovers));
+    },
+
     async "hover shows Coconut docs for built-ins"(doc) {
         const hovers = await vscode.commands.executeCommand("vscode.executeHoverProvider", doc.uri, positionOf(doc, "fmap", 1));
         const text = hoverText(hovers);

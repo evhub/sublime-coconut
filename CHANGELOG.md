@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.2
+
+- VS Code: fixed hovers (and the outline, and other language features) appearing twice. When the Python extension reported its interpreter while VS Code was starting, the language server was restarted mid-start, leaving two servers running.
+
 ## 2.3.1
 
 - The language server prefers Coconut's own `coconut --lsp` only when it's the full-featured server merged into Coconut (`coconut-develop` 3.2.0.post0.dev20 and later). Older `coconut --lsp` versions do less than the bundled server, so the bundled server runs instead (setting `coconut.languageServer.server` to `"coconut"` still forces Coconut's).

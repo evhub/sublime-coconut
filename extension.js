@@ -19,6 +19,7 @@ let extensionContext = null;
 let statusItem = null;
 let lastStatus = null;
 let outputChannel = null;
+// starts, stops, and restarts of the language client run one at a time, in order
 let restarting = Promise.resolve();
 const compiledViews = new vscode.EventEmitter();
 
@@ -158,7 +159,9 @@ async function startClient() {
             updateStatusItem();
         }
     } catch (err) {
-        client = null;
+        if (client === newClient) {
+            client = null;
+        }
         log("Failed to start the language server: " + err);
         updateStatusItem({ failed: true, python: command });
         // don't await the notification: that would block activation and queued restarts until it's dismissed
@@ -182,6 +185,10 @@ async function stopClient() {
         const oldClient = client;
         client = null;
         try {
+            if (oldClient.state === State.Starting) {
+                // a client that's still starting can't be stopped (stop() throws, leaving the server running)
+                await oldClient.start().catch(() => undefined);
+            }
             await oldClient.stop();
         } catch (err) {
             log("Error stopping the language server: " + err);
@@ -189,13 +196,17 @@ async function stopClient() {
     }
 }
 
+function queueClientChange(change) {
+    restarting = restarting.then(change, change);
+    return restarting;
+}
+
 function restartClient() {
-    restarting = restarting.then(async () => {
+    return queueClientChange(async () => {
         await stopClient();
         lastStatus = null;
         await startClient();
     });
-    return restarting;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -568,11 +579,13 @@ async function activate(context) {
     }
 
     updateStatusItem();
-    await startClient();
+    // queued like restarts, so a restart requested while this start is in progress (e.g. by the Python extension
+    // reporting its interpreter during startup) waits for it instead of leaving two servers running
+    await queueClientChange(startClient);
 }
 
 function deactivate() {
-    return stopClient();
+    return queueClientChange(stopClient);
 }
 
 module.exports = { activate, deactivate };

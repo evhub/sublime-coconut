@@ -1,0 +1,11 @@
+{
+    "name": "python",
+    "publisher": "ms-python",
+    "displayName": "Stand-in for the Python extension (integration tests only)",
+    "version": "0.0.1",
+    "private": true,
+    "engines": {
+        "vscode": "^1.82.0"
+    },
+    "main": "./extension.js"
+}
