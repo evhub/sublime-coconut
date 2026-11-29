@@ -3,6 +3,7 @@
 ## 2.3.2
 
 - VS Code: fixed hovers (and the outline, and other language features) appearing twice. When the Python extension reported its interpreter while VS Code was starting, the language server was restarted mid-start, leaving two servers running.
+- Outline: pattern-matching functions defined across several `addpattern def`s cover all of their definitions again with newer Coconut versions (which compile later `addpattern def`s inside an `if True:` block).
 
 ## 2.3.1
 
