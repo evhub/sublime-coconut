@@ -204,7 +204,16 @@ def test_prefers_coconut_lsp_when_available():
         import coconut.lsp.server  # noqa
     except Exception:
         pytest.skip("the installed Coconut has no coconut --lsp")
+    try:
+        from coconut.util import python_module_argv  # noqa (only in versions that start their processes safely)
+    except ImportError:
+        safe_coconut_lsp = False
+    else:
+        safe_coconut_lsp = True
     info, err = _initialize_server_info()
+    # (auto mode only uses a coconut --lsp that keeps the workspace off of sys.path in the processes it starts)
+    assert info.get("name") == ("coconut-lsp" if safe_coconut_lsp else "coconut-language-server"), err
+    info, err = _initialize_server_info("--server", "coconut")
     assert info.get("name") == "coconut-lsp", err
     info, err = _initialize_server_info("--server", "bundled")
     assert info.get("name") == "coconut-language-server", err
