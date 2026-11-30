@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.0
+
+- VS Code: run code in the Coconut interpreter ([evhub/coconut#668](https://github.com/evhub/coconut/issues/668)). As with Python files in the Jupyter extension, `# %%` lines split a file into cells, with Run Cell and Run Above/Below links on each. `Ctrl+Enter` (`Cmd+Enter` on macOS) runs the cell at the cursor, and `Shift+Enter` runs it and moves to the next cell. Without cells, `Shift+Enter` runs the selection, or the top-level statement at the cursor and moves to the next one. Code runs in a Coconut interpreter in the terminal, which keeps its state between runs; Open Coconut Interpreter now opens that same interpreter.
+
 ## 2.5.0
 
 - Type checking with [Pyright](https://github.com/microsoft/pyright), Coconut's recommended type checker: the new `coconut.languageServer.pyright` setting (`pyright` in Sublime Text) type checks on open and save, by default whenever Pyright is installed (`"auto"`), with errors mapped back to the Coconut source. mypy is still available with `coconut.languageServer.mypy`.

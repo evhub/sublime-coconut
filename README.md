@@ -12,7 +12,7 @@ This repository contains [Coconut](https://github.com/evhub/coconut) language su
   - go to definition (including across `.coco` files), go to type definition, find references, highlight references, and rename;
   - document outline and workspace symbol search;
   - quick fixes to remove unused imports or suppress a warning with `# NOQA`.
-- **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and open the Coconut interpreter.
+- **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and run cells, selections, and statements in the Coconut interpreter.
 
 | Hover docs for Coconut built-ins, live errors and lint | Completions, even while the line doesn't compile |
 | --- | --- |
@@ -39,7 +39,11 @@ The language server runs with the interpreter selected in the [Python extension]
 | Coconut: Show Compiled Python (`Ctrl+K V`) | Opens the compiled Python beside the editor, scrolled to the current line, updating live as you type |
 | Coconut: Run Coconut File | Runs the file in a terminal (`coconut --run --no-write`) |
 | Coconut: Compile Coconut File | Compiles the file to a `.py` next to it |
-| Coconut: Open Coconut Interpreter | Starts the Coconut REPL in a terminal |
+| Coconut: Run Cell (`Ctrl+Enter`, `Cmd+Enter` on macOS) | Runs the cell at the cursor in the Coconut interpreter (see [below](#running-code-in-the-interpreter)) |
+| Coconut: Run Cell and Advance (`Shift+Enter`) | Runs the cell at the cursor, then moves to the next cell |
+| Coconut: Run Cells Above, Run Cell and Below | Runs every cell above the current one, or the current one and every cell below it |
+| Coconut: Run Selection/Line in Coconut Interpreter (`Shift+Enter`) | Runs the selection, or the top-level statement at the cursor (then moves to the next statement) |
+| Coconut: Open Coconut Interpreter | Opens the Coconut interpreter that code is run in |
 | Coconut: Install/Upgrade Coconut in the Selected Interpreter | |
 | Coconut: Restart Language Server | |
 
@@ -49,6 +53,7 @@ The language server runs with the interpreter selected in the [Python extension]
 | --- | --- | --- |
 | `coconut.target` | `"sys"` | Python version to target (Coconut's `--target`), e.g. `"3.8"`, `"2.7"` |
 | `coconut.strict` | `false` | Coconut's `--strict` style checks |
+| `coconut.cells.codeLens` | `true` | Show Run Cell and Run Above/Below links on `# %%` lines |
 | `coconut.languageServer.enabled` | `true` | Start the language server |
 | `coconut.languageServer.server` | `"auto"` | `"auto"`: Coconut's own `coconut --lsp` if the installed Coconut has it, else the bundled server; or `"coconut"` / `"bundled"` (see [below](#which-language-server-runs)) |
 | `coconut.languageServer.pythonPath` | `""` | Interpreter with Coconut installed (default: the Python extension's selection) |
@@ -57,6 +62,23 @@ The language server runs with the interpreter selected in the [Python extension]
 | `coconut.languageServer.mypy` | `false` | Type-check with mypy on open/save (needs `pip install mypy`) |
 | `coconut.languageServer.compileTimeout` | `60` | Seconds before giving up on compiling a file |
 | `coconut.languageServer.command` | `[]` | Advanced: a custom command to start a language server |
+
+### Running code in the interpreter
+
+As with Python files in the Jupyter extension, a `# %%` line starts a cell:
+
+```coconut
+# %%
+data Point(x, y)
+
+# %%
+points = [Point(1, 2), Point(3, 4)]
+points |> map$(.x) |> sum |> print
+```
+
+Each cell's marker line has Run Cell and Run Above (or Run Below) links, `Ctrl+Enter` (`Cmd+Enter` on macOS) runs the cell at the cursor, and `Shift+Enter` runs it and moves to the next cell. In a file without cells, `Shift+Enter` runs the selection, or the top-level statement at the cursor (a whole function or `match` block, say) and moves to the next statement.
+
+Code runs in a Coconut interpreter in the terminal, using the same interpreter as the language server, the `coconut.target` and `coconut.strict` settings, and the directory of the first file run as its working directory. The interpreter keeps its state between runs, so later cells can use what earlier ones defined; to start over, close its terminal (or enter `exit()`).
 
 ## Sublime Text
 

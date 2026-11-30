@@ -11,10 +11,11 @@ Coconut has its own language server, `coconut --lsp` (`coconut/lsp/` in the Coco
 | `sublime_coconut/specification.py` | Source of the syntax grammar. `python build.py` (needs [tmtools](https://github.com/evhub/tmtools)) regenerates `langs/Coconut.tmLanguage`; if tmtools isn't available, make the identical edit in both files. |
 | `langs/`, `*.tmPreferences`, `snippets/`, `*.sublime-*`, `coconut_lsp.py` | Sublime Text package (`coconut_lsp.py` registers the language server with the LSP package). `.no-sublime-package` makes Package Control unpack the package so `server/` can run. |
 | `package.json`, `extension.js`, `language-configuration.json`, `snippets.json` | VS Code extension. |
+| `cells.js`, `server/coconut_repl.py` | VS Code's Run Cell/Selection commands: `cells.js` finds cells (`# %%`) and top-level statements; `coconut_repl.py` starts the Coconut interpreter, says when it's ready for input, and runs each bracketed paste the extension sends as a whole. |
 | `server/coconut_language_server.py` | Entry point for the language server, CLI, and MCP server. |
 | `server/coconut_ls/` | The server package (stdlib only; jedi and pyflakes optional). |
 | `server/tests/` | pytest suite: end-to-end LSP tests over stdio, MCP/CLI tests, unit tests. |
-| `test/` | VS Code integration tests (drive a real VS Code via `@vscode/test-electron`). |
+| `test/` | VS Code integration tests (drive a real VS Code via `@vscode/test-electron`), and unit tests for `cells.js` in `test/unit/`. |
 | `scripts/vendor.py` | Bundles jedi/parso/pyflakes into `server/vendor/` (not committed) for the `.vsix`. |
 | `scripts/generate_docs.py` | Regenerates `server/coconut_ls/data/docs.json` (hover docs) from Coconut's `DOCS.md`. |
 
@@ -36,6 +37,7 @@ Keep the server compatible with Python 3.8+ (no newer syntax) and free of requir
 
 ```bash
 cd server && python -m pytest tests            # needs: pip install -r server/requirements.txt pytest
+npm run test:unit                              # cells.js
 COCONUT_TEST_PYTHON=$(which python) xvfb-run -a npm run test:vscode   # after npm install && python scripts/vendor.py
 ```
 

@@ -76,6 +76,8 @@ jobs:
           python -m pip install "${{ matrix.coconut }}"
           npm ci
           python scripts/vendor.py
+      - name: Unit tests
+        run: npm run test:unit
       - name: Integration tests in VS Code
         run: xvfb-run -a npm run test:vscode
         env:
