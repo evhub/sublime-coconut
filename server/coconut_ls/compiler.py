@@ -24,6 +24,7 @@ DEFAULT_SETTINGS = {
     "target": "sys",
     "strict": False,
     "lint": True,
+    "pyright": False,
     "mypy": False,
 }
 

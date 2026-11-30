@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0
+
+- Type checking with [Pyright](https://github.com/microsoft/pyright), Coconut's recommended type checker: the new `coconut.languageServer.pyright` setting (`pyright` in Sublime Text) type checks on open and save, by default whenever Pyright is installed (`"auto"`), with errors mapped back to the Coconut source. mypy is still available with `coconut.languageServer.mypy`.
+- The `coconut_check` MCP tool type checks with Pyright by default when it's installed (`pyright: false` skips it), and the CLI's `check` takes `--pyright`.
+- Hover, completion, and the other language features work with the compiled code of newer Coconut versions, whose header has a `# pyright: ignore` comment.
+
 ## 2.4.0
 
 - Highlight Coconut 3.3.0's new syntax and built-ins: `iterate` and `unfold`, `case data` (and `match data`) definitions, d-strings (`d"""..."""`, combined with `r`, `b`, `f`, or `t` in any order), and t-strings (`t"..."`, highlighted like f-strings), plus `λ` as `lambda`.

@@ -281,6 +281,24 @@ def test_cross_module_intelligence(client, project):
     assert result[0]["range"]["start"] == {"line": 0, "character": 4}
 
 
+@pytest.mark.parametrize("setting", [True, "auto"])
+def test_pyright_type_checking(project, setting):
+    pytest.importorskip("pyright")
+    client = LspClient(project, init_options={"pyright": setting})
+    try:
+        text = "def g() -> int = 1\ndef f(x: int) -> str = x\nw: str = g()\nok: int = g()\n"
+        uri = client.open(os.path.join(project, "typed.coco"), text)
+        diags = client.wait_notification(
+            "textDocument/publishDiagnostics",
+            lambda p: p["uri"] == uri and any(d.get("source") == "pyright" for d in p["diagnostics"]),
+            timeout=330,  # the first run may have to install Pyright's Node.js package
+        )["diagnostics"]
+        pyright = sorted((d["range"]["start"]["line"], d["range"]["start"]["character"], d["code"]) for d in diags if d.get("source") == "pyright")
+        assert pyright == [(1, 23, "reportReturnType"), (2, 9, "reportAssignmentType")], diags
+    finally:
+        client.close()
+
+
 def test_mypy_type_checking(project):
     pytest.importorskip("mypy")
     client = LspClient(project, init_options={"mypy": True})

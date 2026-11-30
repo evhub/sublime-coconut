@@ -2,7 +2,7 @@
     "name": "coconut",
     "displayName": "Coconut (Official)",
     "description": "Coconut language support: syntax highlighting, snippets, and a language server with errors, linting, hover docs, completions, go to definition, references, rename, and more.",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "publisher": "evhub",
     "author": {
         "name": "evhub"
@@ -152,6 +152,17 @@
                     "type": "boolean",
                     "default": true,
                     "markdownDescription": "Lint the compiled code with pyflakes (undefined names, unused variables, redefinitions), mapped back to the Coconut source."
+                },
+                "coconut.languageServer.pyright": {
+                    "type": ["boolean", "string"],
+                    "enum": ["auto", true, false],
+                    "enumDescriptions": [
+                        "Type-check with Pyright whenever it's installed.",
+                        "Always type-check with Pyright (warns if it isn't installed).",
+                        "Don't type-check with Pyright."
+                    ],
+                    "default": "auto",
+                    "markdownDescription": "Type-check Coconut files with [Pyright](https://github.com/microsoft/pyright) when they're opened or saved, with errors mapped back to the Coconut source. Requires Pyright in the language server's interpreter (`pip install pyright`). By default (`auto`), type checks whenever Pyright is installed."
                 },
                 "coconut.languageServer.mypy": {
                     "type": "boolean",

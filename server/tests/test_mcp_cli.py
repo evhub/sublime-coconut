@@ -163,6 +163,14 @@ def test_cli_accepts_stdio_flag():
     assert b"unrecognized arguments" not in err
 
 
+def test_cli_check_pyright(tmp_path):
+    pytest.importorskip("pyright")
+    path = tmp_path / "typed.coco"
+    path.write_text("def f(x: int) -> str = x\n")
+    code, out, err = run_cli("check", str(path), "--pyright")
+    assert code == 1 and ':1:24: error: Type "int" is not assignable to return type "str"' in out, out + err
+
+
 def test_cli_check_mypy(tmp_path):
     pytest.importorskip("mypy")
     path = tmp_path / "typed.coco"

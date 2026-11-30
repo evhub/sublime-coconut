@@ -39,6 +39,9 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": dict(
             SOURCE_PROPS,
             strict={"type": "boolean", "description": "Enable Coconut's --strict style checks"},
+            pyright={"type": "boolean", "description": (
+                "Type-check the compiled code with Pyright (by default, whenever Pyright is installed; "
+                "set it to false to skip type checking, or true to require it)")},
             mypy={"type": "boolean", "description": "Also type-check the compiled code with mypy (must be installed)"},
         ), "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
@@ -111,15 +114,17 @@ class McpServer(object):
         self.writer = writer or sys.stdout
         self.engines = {}
 
-    def engine(self, target=None, strict=False, mypy=False):
+    def engine(self, target=None, strict=False, mypy=False, pyright=False):
         from .cli import Engine
-        key = (target or "", bool(strict), bool(mypy))
+        key = (target or "", bool(strict), bool(mypy), pyright)
         if key not in self.engines:
             settings = {}
             if target:
                 settings["target"] = target
             if strict:
                 settings["strict"] = True
+            if pyright:
+                settings["pyright"] = pyright
             if mypy:
                 settings["mypy"] = True
             self.engines[key] = Engine(settings)
@@ -214,7 +219,9 @@ class McpServer(object):
 
     def tool_check(self, args):
         from .cli import collect_files, diag_to_json
-        engine = self.engine(args.get("target"), args.get("strict"), args.get("mypy"))
+        # (Pyright type checking is on by default, but only if it's installed)
+        pyright = args.get("pyright")
+        engine = self.engine(args.get("target"), args.get("strict"), args.get("mypy"), "auto" if pyright is None else pyright)
         path, code = self._source(args)
         files = [path] if code is not None else collect_files([path])
         lines = []
