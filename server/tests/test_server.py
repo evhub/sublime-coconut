@@ -1,5 +1,6 @@
 """End-to-end tests of the language server over stdio."""
 
+import importlib.util
 import os
 import textwrap
 
@@ -349,3 +350,33 @@ def test_no_diagnostics_after_close(client, project):
     while not client.notifications.empty():
         msg = client.notifications.get()
         assert not (msg["method"] == "textDocument/publishDiagnostics" and msg["params"]["uri"] == uri), msg
+
+
+def test_workspace_modules_never_run(tmp_path):
+    """The compile worker runs in the server's working directory (in VS Code, the workspace), and the type
+    checkers in the mirror of the workspace, so none of them can import from there instead of importing
+    Coconut, Pyright, or mypy."""
+    ran_file = tmp_path / "ran"
+    workspace = tmp_path / "workspace"
+    (workspace / "coconut").mkdir(parents=True)
+    record_run = "open({ran_file!r}, 'a').write(__name__ + ' ')\n".format(ran_file=str(ran_file))
+    (workspace / "coconut" / "__init__.py").write_text(record_run)
+    (workspace / "pyright.py").write_text(record_run)
+    (workspace / "mypy.py").write_text(record_run)
+    (workspace / "helper.py").write_text("y = 1\n")
+    text = "import helper\nx: str = helper.y\n"
+    (workspace / "main.coco").write_text(text)
+    checkers = [checker for checker in ("pyright", "mypy") if importlib.util.find_spec(checker) is not None]
+    client = LspClient(str(workspace), init_options={checker: True for checker in checkers}, cwd=str(workspace))
+    try:
+        uri = client.open(str(workspace / "main.coco"), text)
+        sources = set()
+
+        def checked(params):
+            if params["uri"] == uri:
+                sources.update(d.get("source") for d in params["diagnostics"])
+            return params["uri"] == uri and sources.issuperset(checkers)
+        client.wait_notification("textDocument/publishDiagnostics", checked, timeout=330)
+    finally:
+        client.close()
+    assert not ran_file.exists(), ran_file.read_text()

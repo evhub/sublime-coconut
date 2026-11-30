@@ -266,10 +266,13 @@ def coconut_lsp_main(require_full=True):
     """Coconut's own language server entry point ('coconut --lsp'), or None if unavailable.
 
     With require_full, only the full-featured server merged into Coconut (coconut-develop 3.2.0.post0.dev20
-    and later) counts: the earlier pygls-based 'coconut --lsp' does less than the bundled server."""
+    and later) counts: the earlier pygls-based 'coconut --lsp' does less than the bundled server. It also has to
+    be a version that keeps the workspace off of sys.path in the processes it starts (as python_module_argv
+    does), since earlier ones start them with python -m in the workspace."""
     try:
         if require_full:
             import coconut.lsp.mcp  # noqa: F401 (only exists in the full-featured server)
+            from coconut.util import python_module_argv  # noqa: F401 (only exists in versions that launch safely)
         from coconut.lsp.server import main as coconut_lsp
     except Exception:  # not installed, too old a Coconut, or (for older Coconut versions) a missing dependency
         return None
