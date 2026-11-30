@@ -5,9 +5,33 @@
 "use strict";
 
 const fs = require("fs");
+const net = require("net");
 const os = require("os");
 const path = require("path");
-const { runTests } = require("@vscode/test-electron");
+const { downloadAndUnzipVSCode, runTests } = require("@vscode/test-electron");
+
+const DOWNLOAD_ATTEMPTS = 4;
+
+// Node gives each address only 250ms to connect before trying the next (and on CI runners without IPv6,
+// a slow IPv4 connection then fails the download with ETIMEDOUT), so allow more time per address
+if (net.setDefaultAutoSelectFamilyAttemptTimeout) {
+    net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
+}
+
+// downloads VS Code (or finds it in .vscode-test), retrying network errors, so only the tests themselves can fail the run
+async function getVSCode() {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await downloadAndUnzipVSCode({});
+        } catch (err) {
+            if (attempt >= DOWNLOAD_ATTEMPTS) {
+                throw err;
+            }
+            console.error(`Downloading VS Code failed (attempt ${attempt} of ${DOWNLOAD_ATTEMPTS}), retrying:`, err);
+            await new Promise((resolve) => setTimeout(resolve, 5000 * attempt));
+        }
+    }
+}
 
 async function main() {
     // the stand-in Python extension supplies the interpreter (COCONUT_TEST_PYTHON) the way the real one does
@@ -22,8 +46,16 @@ async function main() {
         // COCONUT_TEST_SERVER=coconut tests with Coconut's own 'coconut --lsp' (needs coconut[lsp])
         "coconut.languageServer.server": process.env.COCONUT_TEST_SERVER || "bundled",
     }));
+    let vscodeExecutablePath;
+    try {
+        vscodeExecutablePath = await getVSCode();
+    } catch (err) {
+        console.error("Couldn't download VS Code:", err);
+        process.exit(1);
+    }
     try {
         await runTests({
+            vscodeExecutablePath,
             extensionDevelopmentPath,
             extensionTestsPath,
             extensionTestsEnv: {
