@@ -111,7 +111,7 @@
 		</dict>
 		<dict>
 			<key>match</key>
-			<string>\b(elif|else|except|finally|for|if|try|while|with|break|continue|pass|raise|return|yield|(?&lt;!\\|\.)(match|cases?|where|then|operator))\b</string>
+			<string>\b(elif|else|except|finally|for|if|try|while|with|break|continue|pass|raise|return|yield|(?&lt;!\\|\.)((?:match|case)(?!\s+data\b)|cases|where|then|operator))\b</string>
 			<key>name</key>
 			<string>keyword.control.flow_block_delimiters.coconut</string>
 		</dict>
@@ -153,7 +153,7 @@
 		</dict>
 		<dict>
 			<key>begin</key>
-			<string>^\s*(class|(?&lt;!\\)data)\s+(?=[a-zA-Z_]\w*(\s*\()?)</string>
+			<string>^\s*((?:(?:case|match)\s+)?(?:class|(?&lt;!\\)data))\s+(?=[a-zA-Z_]\w*(\s*[(\[])?)</string>
 			<key>beginCaptures</key>
 			<dict>
 				<key>1</key>
@@ -310,7 +310,7 @@
 		</dict>
 		<dict>
 			<key>match</key>
-			<string>\b((async|match|addpattern|yield|copyclosure|case)\s+)*(def|lambda)\b</string>
+			<string>\b((async|match|addpattern|yield|copyclosure|case)\s+)*(def|lambda|λ)(?!\w)</string>
 			<key>name</key>
 			<string>storage.type.function.coconut</string>
 		</dict>
@@ -479,7 +479,7 @@
 		<key>builtin_types</key>
 		<dict>
 			<key>match</key>
-			<string>(?&lt;!(?&lt;!\.)\.)\b(bool|bytearray|(py_)?bytes|classmethod|complex|(py_)?dict|(py_)?range|tuple|(py_)?open|(py_)?enumerate|float|frozenset|(py_)?int|list|memoryview|(py_)?object|property|(py_)?reversed|set|slice|staticmethod|(py_)?str|(py_)?super|type|(py_)?map|(py_)?zip|(process|thread|async)_map|count|starmap|zip_longest|multi_enumerate|cartesian_product|reiterable|scan|groupsof|Expected|flip|const|lift(_apart)?|flatten|(py_)?filter|multiset|cycle|windowsof|and_then(_await)?|TYPE_CHECKING)\b</string>
+			<string>(?&lt;!(?&lt;!\.)\.)\b(bool|bytearray|(py_)?bytes|classmethod|complex|(py_)?dict|(py_)?range|tuple|(py_)?open|(py_)?enumerate|float|frozenset|(py_)?int|list|memoryview|(py_)?object|property|(py_)?reversed|set|slice|staticmethod|(py_)?str|(py_)?super|type|(py_)?map|(py_)?zip|(process|thread|async)_map|count|starmap|zip_longest|multi_enumerate|cartesian_product|reiterable|scan|iterate|unfold|groupsof|Expected|flip|const|lift(_apart)?|flatten|(py_)?filter|multiset|cycle|windowsof|and_then(_await)?|TYPE_CHECKING)\b</string>
 			<key>name</key>
 			<string>support.type.coconut</string>
 		</dict>
@@ -788,7 +788,7 @@
 			<array>
 				<dict>
 					<key>begin</key>
-					<string>([fF])'''</string>
+					<string>((?i:[ft]d|d[ft]|[ft]))'''</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -815,7 +815,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][fF]|[fF][rR])'''</string>
+					<string>((?i:[ft]dr|[ft]rd|d[ft]r|dr[ft]|r[ft]d|rd[ft]|[ft]r|r[ft]))'''</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -842,7 +842,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([fF])'</string>
+					<string>([fFtT])'</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -877,7 +877,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][fF]|[fF][rR])'</string>
+					<string>([rR][fFtT]|[fFtT][rR])'</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -912,7 +912,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([fF])"""</string>
+					<string>((?i:[ft]d|d[ft]|[ft]))"""</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -939,7 +939,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][fF]|[fF][rR])"""</string>
+					<string>((?i:[ft]dr|[ft]rd|d[ft]r|dr[ft]|r[ft]d|rd[ft]|[ft]r|r[ft]))"""</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -966,7 +966,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([fF])"</string>
+					<string>([fFtT])"</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -1001,7 +1001,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][fF]|[fF][rR])"</string>
+					<string>([rR][fFtT]|[fFtT][rR])"</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -2379,7 +2379,7 @@
 			<array>
 				<dict>
 					<key>begin</key>
-					<string>([bBuU]?)'''</string>
+					<string>([bBuU]?|(?i:bd|db|d))'''</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -2433,7 +2433,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([bBuU]?)"""</string>
+					<string>([bBuU]?|(?i:bd|db|d))"""</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -2520,7 +2520,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])'''</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))'''</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -2644,7 +2644,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])"""</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))"""</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -2774,7 +2774,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])'''</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))'''</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -2898,7 +2898,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])"""</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))"""</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -3001,7 +3001,7 @@
 			<array>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])'''</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))'''</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -3067,7 +3067,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])"""</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))"""</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -3166,7 +3166,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])'''</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))'''</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
@@ -3290,7 +3290,7 @@
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>([rR][bB]?|[bB][rR])"""</string>
+					<string>((?i:bdr|brd|dbr|drb|rbd|rdb|br|dr|rb|rd|r))"""</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
