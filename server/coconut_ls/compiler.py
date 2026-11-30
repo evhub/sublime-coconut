@@ -89,12 +89,28 @@ def _set_incremental(code):
         pass
 
 
+def _setup_accepts(param):
+    """Whether the installed Coconut's compiler setup takes the given option."""
+    try:
+        import inspect
+        from coconut.compiler import Compiler
+        return param in inspect.signature(Compiler.setup).parameters
+    except Exception:
+        return False
+
+
 def _setup(settings):
     global _current_setup
     from coconut.api import setup
-    key = (str(settings.get("target") or "sys"), bool(settings.get("strict")))
+    # MyPy doesn't support the infer_variance in the TypeVars that newer Coconut versions compile type
+    #  parameters to below Python 3.12, so leave it out when type checking with MyPy (as coconut --lsp does)
+    infer_variance = not (settings.get("mypy") or settings.get("no_infer_variance"))
+    key = (str(settings.get("target") or "sys"), bool(settings.get("strict")), infer_variance)
     if key != _current_setup:
-        setup(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, no_wrap=True, minify=False)
+        kwargs = dict(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, no_wrap=True, minify=False)
+        if not infer_variance and _setup_accepts("infer_variance"):
+            kwargs["infer_variance"] = False
+        setup(**kwargs)
         _current_setup = key
 
 
