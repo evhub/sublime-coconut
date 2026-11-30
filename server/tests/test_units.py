@@ -68,6 +68,13 @@ def test_docs():
     assert docs.operator_at("x |> f", 3)[0] == "|>"
     assert docs.operator_at("f ..> g", 2)[0] == "..>"
     assert docs.operator_at("a + b", 2) is None
+    # $ before [ is iterator slicing, not partial application
+    assert docs.operator_at("it$[0]", 2)[0] == "$["
+    assert docs.operator_at("it$[0]", 3)[0] == "$["
+    assert docs.operator_at("f$(x)", 1)[0] == "$"
+    assert docs.keyword_entry("y = match x:", 4, 9) == "match expression"
+    assert docs.keyword_entry("case data Shape:", 0, 4) == "case data"
+    assert docs.keyword_entry("case data Shape:", 5, 9) == "case data"
     assert docs.keyword_entry("match def f(x) = x", 0, 5) == "match def"
     assert docs.keyword_entry("data = 5", 0, 4) is None
     assert docs.keyword_entry("data Point(x, y)", 0, 4) == "data"

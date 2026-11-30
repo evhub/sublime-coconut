@@ -32,6 +32,20 @@
 # HOWTO: http://sublimetext.info/docs/en/reference/syntaxdefs.html
 # REGEX: http://manual.macromates.com/en/regular_expressions
 
+from itertools import combinations, permutations
+
+
+def string_prefixes(required, optional=()):
+    """Regex matching a string prefix made of all the required letters and any
+    of the optional ones, in any order and any case (e.g. Coconut's d-strings
+    combine d with r, b, f, or t in any order)."""
+    alts = set()
+    for num_optional in range(len(optional) + 1):
+        for opts in combinations(optional, num_optional):
+            for perm in permutations(tuple(required) + opts):
+                alts.add("".join(perm))
+    return "(?i:" + "|".join(sorted(alts, key=lambda alt: (-len(alt), alt))) + ")"
+
 # Syntax Definition
 syntax = {
     'name': '{NAME}',
@@ -756,7 +770,7 @@ syntax = {
                 # Single BLOCK
                 {
                     'name' : 'string.quoted.single.block.{SCOPE}',
-                    'begin': r"([bBuU]?)'''",
+                    'begin': r"([bBuU]?|" + string_prefixes(["d"], ["b"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.{SCOPE}'}
@@ -790,7 +804,7 @@ syntax = {
                 # Double BLOCK
                 {
                     'name' : 'string.quoted.double.block.{SCOPE}',
-                    'begin': r'([bBuU]?)"""',
+                    'begin': r"([bBuU]?|" + string_prefixes(["d"], ["b"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.{SCOPE}'}
@@ -830,7 +844,7 @@ syntax = {
                 # Single BLOCK
                 {
                     'name' : 'string.quoted.single.block.{SCOPE}',
-                    'begin': r"([rR][bB]?|[bB][rR])'''",
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.{SCOPE}'}
@@ -864,7 +878,7 @@ syntax = {
                 # Double BLOCK
                 {
                     'name' : 'string.quoted.double.block.{SCOPE}',
-                    'begin': r'([rR][bB]?|[bB][rR])"""',
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.{SCOPE}'}
@@ -904,7 +918,7 @@ syntax = {
                 # Single Block
                 {
                     'name' : 'string.quoted.single.block.fmt.{SCOPE}',
-                    'begin': r"([fF])'''",
+                    'begin': r"(" + string_prefixes(["[ft]"], ["d"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -920,7 +934,7 @@ syntax = {
                 # Raw Single Block
                 {
                     'name' : 'string.quoted.single.block.fmt.{SCOPE}',
-                    'begin': r"([rR][fF]|[fF][rR])'''",
+                    'begin': r"(" + string_prefixes(["r", "[ft]"], ["d"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -936,7 +950,7 @@ syntax = {
                 # Single Line
                 {
                     'name' : 'string.quoted.single.line.fmt.{SCOPE}',
-                    'begin': r"([fF])'",
+                    'begin': r"([fFtT])'",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -956,7 +970,7 @@ syntax = {
                 # Raw Single Line
                 {
                     'name' : 'string.quoted.single.line.fmt.{SCOPE}',
-                    'begin': r"([rR][fF]|[fF][rR])'",
+                    'begin': r"([rR][fFtT]|[fFtT][rR])'",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -976,7 +990,7 @@ syntax = {
                 # Double Block
                 {
                     'name' : 'string.quoted.double.block.fmt.{SCOPE}',
-                    'begin': r'([fF])"""',
+                    'begin': r"(" + string_prefixes(["[ft]"], ["d"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -992,7 +1006,7 @@ syntax = {
                 # Raw Double Block
                 {
                     'name' : 'string.quoted.double.block.fmt.{SCOPE}',
-                    'begin': r'([rR][fF]|[fF][rR])"""',
+                    'begin': r"(" + string_prefixes(["r", "[ft]"], ["d"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1008,7 +1022,7 @@ syntax = {
                 # Double Line
                 {
                     'name' : 'string.quoted.double.line.fmt.{SCOPE}',
-                    'begin': r'([fF])"',
+                    'begin': r'([fFtT])"',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1028,7 +1042,7 @@ syntax = {
                 # Raw Double Line
                 {
                     'name' : 'string.quoted.double.line.fmt.{SCOPE}',
-                    'begin': r'([rR][fF]|[fF][rR])"',
+                    'begin': r'([rR][fFtT]|[fFtT][rR])"',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1053,7 +1067,7 @@ syntax = {
                 # Single Block
                 {
                     'name' : 'string.quoted.single.block.re.{SCOPE}',
-                    'begin': r"([rR][bB]?|[bB][rR])'''",
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.re.{SCOPE}'}
@@ -1090,7 +1104,7 @@ syntax = {
                 # Double Block
                 {
                     'name' : 'string.quoted.double.block.re.{SCOPE}',
-                    'begin': r'([rR][bB]?|[bB][rR])"""',
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.re.{SCOPE}'}
@@ -1148,7 +1162,7 @@ syntax = {
                 # Raw Single Block
                 {
                     'name' : 'string.quoted.single.block.fmt.{SCOPE}',
-                    'begin': r"([rR][bB]?|[bB][rR])'''",
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1220,7 +1234,7 @@ syntax = {
                 # Raw Double Block
                 {
                     'name' : 'string.quoted.double.block.fmt.{SCOPE}',
-                    'begin': r'([rR][bB]?|[bB][rR])"""',
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1297,7 +1311,7 @@ syntax = {
                 # Raw Single Block
                 {
                     'name' : 'string.quoted.single.block.fmt.{SCOPE}',
-                    'begin': r"([rR][bB]?|[bB][rR])'''",
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1369,7 +1383,7 @@ syntax = {
                 # Raw Double Block
                 {
                     'name' : 'string.quoted.double.block.fmt.{SCOPE}',
-                    'begin': r'([rR][bB]?|[bB][rR])"""',
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1446,7 +1460,7 @@ syntax = {
                 # Raw Single Block
                 {
                     'name' : 'string.quoted.single.block.fmt.{SCOPE}',
-                    'begin': r"([rR][bB]?|[bB][rR])'''",
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r")'''",
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}
@@ -1518,7 +1532,7 @@ syntax = {
                 # Raw Double Block
                 {
                     'name' : 'string.quoted.double.block.fmt.{SCOPE}',
-                    'begin': r'([rR][bB]?|[bB][rR])"""',
+                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r')"""',
                     'beginCaptures':
                     {
                         1: {'name': 'storage.type.string.prefix.fmt.{SCOPE}'}

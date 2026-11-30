@@ -39,7 +39,7 @@ cd server && python -m pytest tests            # needs: pip install -r server/re
 COCONUT_TEST_PYTHON=$(which python) xvfb-run -a npm run test:vscode   # after npm install && python scripts/vendor.py
 ```
 
-Add an end-to-end test in `server/tests/test_server.py` for every LSP feature change. `snippets.json` is compiled by `test_units.py`, so every snippet must compile without warnings or deprecations. Check UX changes in a real VS Code too: the integration tests run headless under `xvfb-run`, and ImageMagick's `import -window root` can screenshot the Xvfb display.
+Add an end-to-end test in `server/tests/test_server.py` for every LSP feature change. `server/tests/test_grammar.py` checks that the grammar highlights every built-in, keyword, and string prefix of the installed Coconut, so when Coconut adds one, the CI job against `coconut-develop` fails until `sublime_coconut/specification.py` (or `common.py`) highlights it too; for other new syntax, check the highlighting by hand. After Coconut's `DOCS.md` changes, run `python scripts/generate_docs.py` to update the hover docs. `snippets.json` is compiled by `test_units.py`, so every snippet must compile without warnings or deprecations. Check UX changes in a real VS Code too: the integration tests run headless under `xvfb-run`, and ImageMagick's `import -window root` can screenshot the Xvfb display.
 
 ## Releasing
 

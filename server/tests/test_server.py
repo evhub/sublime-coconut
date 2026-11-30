@@ -134,6 +134,18 @@ def test_hover_operator_and_keyword(client, main_uri):
     assert "Pattern-Matching Functions" in result["contents"]["value"]
 
 
+def test_hover_dollar_operators(client, project):
+    text = "it = range(10)\nfirst = it$[0]\nevens = (range(10))$[::2]\nto_strs = map$(str)\n"
+    uri = client.open(os.path.join(project, "dollar.coco"), text)
+    client.diagnostics(uri)
+    # hovering the $ shows its operator even right after a name, and $[ is iterator slicing
+    for line in (1, 2):
+        result = client.request("textDocument/hover", {"textDocument": td(uri), "position": pos(text, line, "$")})
+        assert "Iterator Slicing" in result["contents"]["value"], (line, result)
+    result = client.request("textDocument/hover", {"textDocument": td(uri), "position": pos(text, 3, "$")})
+    assert "Partial Application" in result["contents"]["value"], result
+
+
 def test_definition_same_file(client, main_uri):
     result = client.request("textDocument/definition", {"textDocument": td(main_uri), "position": pos(MAIN, 12, "Point", 2)})
     assert result[0]["uri"] == main_uri

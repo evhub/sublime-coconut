@@ -81,7 +81,7 @@ syntax['patterns'].update({
             (
                 r'\b(elif|else|except|finally|for|if|try|while|'
                 r'with|break|continue|pass|raise|return|yield|'
-                r'(?<!\\|\.)(match|cases?|where|then|operator))\b'
+                r'(?<!\\|\.)((?:match|case)(?!\s+data\b)|cases|where|then|operator))\b'
             )
         },
 
@@ -99,7 +99,7 @@ syntax['patterns'].update({
         0x0110:
         {
             'name' : 'meta.class.{SCOPE}',
-            'begin': r'^\s*(class|(?<!\\)data)\s+(?=[a-zA-Z_]\w*(\s*\()?)',
+            'begin': r'^\s*((?:(?:case|match)\s+)?(?:class|(?<!\\)data))\s+(?=[a-zA-Z_]\w*(\s*[(\[])?)',
             'beginCaptures':
             {
                 1: {'name': 'storage.type.class.{SCOPE}'}
@@ -166,7 +166,7 @@ syntax['patterns'].update({
         0x0180:
         {
             'name' : 'storage.type.function.{SCOPE}',
-            'match': r'\b((async|match|addpattern|yield|copyclosure|case)\s+)*(def|lambda)\b'
+            'match': r'\b((async|match|addpattern|yield|copyclosure|case)\s+)*(def|lambda|λ)(?!\w)'
         },
 
 
@@ -229,7 +229,7 @@ syntax['repository'].update({
                 r'(py_)?enumerate|float|frozenset|(py_)?int|list|memoryview|(py_)?object|'
                 r'property|(py_)?reversed|set|slice|staticmethod|(py_)?str|(py_)?super|type|'
                 r'(py_)?map|(py_)?zip|(process|thread|async)_map|count|starmap|zip_longest|'
-                r'multi_enumerate|cartesian_product|reiterable|scan|groupsof|Expected|'
+                r'multi_enumerate|cartesian_product|reiterable|scan|iterate|unfold|groupsof|Expected|'
                 r'flip|const|lift(_apart)?|flatten|(py_)?filter|multiset|cycle|windowsof|and_then(_await)?|TYPE_CHECKING'
                 r')\b'
             )

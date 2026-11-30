@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0
+
+- Highlight Coconut 3.3.0's new syntax and built-ins: `iterate` and `unfold`, `case data` (and `match data`) definitions, d-strings (`d"""..."""`, combined with `r`, `b`, `f`, or `t` in any order), and t-strings (`t"..."`, highlighted like f-strings), plus `λ` as `lambda`.
+- Hover: the `$` in iterator slicing (`it$[0]`) shows iterator slicing's documentation rather than partial application's, and hovering an operator right after a name (like the `$` in `it$[0]`) shows the operator rather than the name.
+- Hover documentation for `match` expressions and `case data`, and updated documentation from Coconut 3.3.0.
+- Tests check that the grammar highlights all of the installed Coconut's built-ins, keywords, and string prefixes, so CI against `coconut-develop` catches new ones.
+
 ## 2.3.2
 
 - VS Code: fixed hovers (and the outline, and other language features) appearing twice. When the Python extension reported its interpreter while VS Code was starting, the language server was restarted mid-start, leaving two servers running.

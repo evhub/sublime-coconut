@@ -15,7 +15,7 @@ COCONUT_KEYWORDS = (
 )
 
 # operator keys that are too ambiguous to explain on hover
-UNHOVERABLE = {".", "`", "\\(", "(|", "|)", "?(", "?[", "$[", "def =", "if then else"}
+UNHOVERABLE = {".", "`", "\\(", "(|", "|)", "?(", "?[", "def =", "if then else"}
 
 OPERATOR_CHARS = set("|<>*?.$:=&-`\\[(")
 
@@ -121,6 +121,13 @@ def keyword_entry(line, start, end):
         return None
     if word == "match" and next_word in ("for", "data"):
         return "match " + next_word
+    # (x = match y:, return match y:, def f(x) = match y:)
+    if word == "match" and re.search(r"(?:(?:^|[\w\s)\]])=|\breturn)$", before) and after.strip().endswith(":"):
+        return "match expression"
+    if word == "case" and next_word == "data" and before == "":
+        return "case data"
+    if word == "data" and line[:start].strip() == "case":
+        return "case data"
     if word in ("match", "case") and statement_start:
         return word
     if word == "data" and statement_start and next_word:
