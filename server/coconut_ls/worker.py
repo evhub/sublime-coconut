@@ -14,6 +14,8 @@ import sys
 import threading
 import traceback
 
+from . import python_module_argv
+
 
 def worker_main():
     out = sys.stdout
@@ -65,7 +67,8 @@ class WorkerClient(object):
         env["PYTHONPATH"] = server_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         env["PYTHONIOENCODING"] = "utf-8"
         self.proc = subprocess.Popen(
-            [self.python, "-u", "-m", "coconut_ls.worker"],
+            # (not with -m, since the server's working directory, usually the workspace, mustn't be on sys.path)
+            python_module_argv(self.python, "coconut_ls.worker", ["-u"]),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=sys.stderr,

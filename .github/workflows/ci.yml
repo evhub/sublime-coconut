@@ -40,12 +40,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if [ "${{ matrix.deps }}" = "develop" ]; then
-            python -m pip install "coconut-develop[lsp]" jedi pyflakes pytest pytest-timeout mypy
+            python -m pip install "coconut-develop[lsp]" jedi pyflakes pytest pytest-timeout mypy pyright
           elif [ "${{ matrix.deps }}" = "bundled" ]; then
             python -m pip install coconut pytest pytest-timeout
             python scripts/vendor.py
           else
-            python -m pip install -r server/requirements.txt pytest pytest-timeout mypy
+            python -m pip install -r server/requirements.txt pytest pytest-timeout mypy pyright
           fi
       - name: Server info
         run: python server/coconut_language_server.py info
@@ -76,6 +76,8 @@ jobs:
           python -m pip install "${{ matrix.coconut }}"
           npm ci
           python scripts/vendor.py
+      - name: Unit tests
+        run: npm run test:unit
       - name: Integration tests in VS Code
         run: xvfb-run -a npm run test:vscode
         env:

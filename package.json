@@ -2,7 +2,7 @@
     "name": "coconut",
     "displayName": "Coconut (Official)",
     "description": "Coconut language support: syntax highlighting, snippets, and a language server with errors, linting, hover docs, completions, go to definition, references, rename, and more.",
-    "version": "2.4.0",
+    "version": "2.6.0",
     "publisher": "evhub",
     "author": {
         "name": "evhub"
@@ -44,6 +44,7 @@
         "vendor": "python3 scripts/vendor.py",
         "vscode:prepublish": "python3 scripts/vendor.py",
         "test": "cd server && python3 -m pytest tests",
+        "test:unit": "node --test test/unit/cells.test.js",
         "package": "vsce package",
         "test:vscode": "node test/runTest.js"
     },
@@ -114,6 +115,11 @@
                     "default": false,
                     "markdownDescription": "Enable Coconut's `--strict` mode: report style issues (e.g. trailing semicolons, unused imports) as warnings."
                 },
+                "coconut.cells.codeLens": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show Run Cell and Run Above/Below links on the `# %%` lines that start cells."
+                },
                 "coconut.languageServer.enabled": {
                     "type": "boolean",
                     "default": true,
@@ -152,6 +158,17 @@
                     "type": "boolean",
                     "default": true,
                     "markdownDescription": "Lint the compiled code with pyflakes (undefined names, unused variables, redefinitions), mapped back to the Coconut source."
+                },
+                "coconut.languageServer.pyright": {
+                    "type": ["boolean", "string"],
+                    "enum": ["auto", true, false],
+                    "enumDescriptions": [
+                        "Type-check with Pyright whenever it's installed.",
+                        "Always type-check with Pyright (warns if it isn't installed).",
+                        "Don't type-check with Pyright."
+                    ],
+                    "default": "auto",
+                    "markdownDescription": "Type-check Coconut files with [Pyright](https://github.com/microsoft/pyright) when they're opened or saved, with errors mapped back to the Coconut source. Requires Pyright in the language server's interpreter (`pip install pyright`). By default (`auto`), type checks whenever Pyright is installed."
                 },
                 "coconut.languageServer.mypy": {
                     "type": "boolean",
@@ -200,6 +217,32 @@
                 "category": "Coconut"
             },
             {
+                "command": "coconut.runCell",
+                "title": "Run Cell",
+                "category": "Coconut",
+                "icon": "$(play)"
+            },
+            {
+                "command": "coconut.runCellAndAdvance",
+                "title": "Run Cell and Advance",
+                "category": "Coconut"
+            },
+            {
+                "command": "coconut.runCellsAbove",
+                "title": "Run Cells Above",
+                "category": "Coconut"
+            },
+            {
+                "command": "coconut.runCellsBelow",
+                "title": "Run Cell and Below",
+                "category": "Coconut"
+            },
+            {
+                "command": "coconut.runSelection",
+                "title": "Run Selection/Line in Coconut Interpreter",
+                "category": "Coconut"
+            },
+            {
                 "command": "coconut.installCoconut",
                 "title": "Install/Upgrade Coconut in the Selected Interpreter",
                 "category": "Coconut"
@@ -243,6 +286,11 @@
                     "command": "coconut.runFile",
                     "when": "editorLangId == coconut && resourceScheme == file",
                     "group": "coconut"
+                },
+                {
+                    "command": "coconut.runSelection",
+                    "when": "editorLangId == coconut",
+                    "group": "coconut"
                 }
             ],
             "commandPalette": [
@@ -257,6 +305,26 @@
                 {
                     "command": "coconut.compileFile",
                     "when": "editorLangId == coconut"
+                },
+                {
+                    "command": "coconut.runCell",
+                    "when": "editorLangId == coconut"
+                },
+                {
+                    "command": "coconut.runCellAndAdvance",
+                    "when": "editorLangId == coconut"
+                },
+                {
+                    "command": "coconut.runCellsAbove",
+                    "when": "editorLangId == coconut"
+                },
+                {
+                    "command": "coconut.runCellsBelow",
+                    "when": "editorLangId == coconut"
+                },
+                {
+                    "command": "coconut.runSelection",
+                    "when": "editorLangId == coconut"
                 }
             ]
         },
@@ -266,6 +334,27 @@
                 "key": "ctrl+k v",
                 "mac": "cmd+k v",
                 "when": "editorLangId == coconut"
+            },
+            {
+                "command": "coconut.runCell",
+                "key": "ctrl+enter",
+                "mac": "cmd+enter",
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells"
+            },
+            {
+                "command": "coconut.runCell",
+                "key": "ctrl+enter",
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells && isMac"
+            },
+            {
+                "command": "coconut.runCellAndAdvance",
+                "key": "shift+enter",
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells && !editorHasSelection"
+            },
+            {
+                "command": "coconut.runSelection",
+                "key": "shift+enter",
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && (editorHasSelection || !coconut.hasCells)"
             }
         ],
         "problemMatchers": [

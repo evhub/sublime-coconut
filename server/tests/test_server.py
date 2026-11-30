@@ -1,5 +1,6 @@
 """End-to-end tests of the language server over stdio."""
 
+import importlib.util
 import os
 import textwrap
 
@@ -281,6 +282,24 @@ def test_cross_module_intelligence(client, project):
     assert result[0]["range"]["start"] == {"line": 0, "character": 4}
 
 
+@pytest.mark.parametrize("setting", [True, "auto"])
+def test_pyright_type_checking(project, setting):
+    pytest.importorskip("pyright")
+    client = LspClient(project, init_options={"pyright": setting})
+    try:
+        text = "def g() -> int = 1\ndef f(x: int) -> str = x\nw: str = g()\nok: int = g()\n"
+        uri = client.open(os.path.join(project, "typed.coco"), text)
+        diags = client.wait_notification(
+            "textDocument/publishDiagnostics",
+            lambda p: p["uri"] == uri and any(d.get("source") == "pyright" for d in p["diagnostics"]),
+            timeout=330,  # the first run may have to install Pyright's Node.js package
+        )["diagnostics"]
+        pyright = sorted((d["range"]["start"]["line"], d["range"]["start"]["character"], d["code"]) for d in diags if d.get("source") == "pyright")
+        assert pyright == [(1, 23, "reportReturnType"), (2, 9, "reportAssignmentType")], diags
+    finally:
+        client.close()
+
+
 def test_mypy_type_checking(project):
     pytest.importorskip("mypy")
     client = LspClient(project, init_options={"mypy": True})
@@ -331,3 +350,33 @@ def test_no_diagnostics_after_close(client, project):
     while not client.notifications.empty():
         msg = client.notifications.get()
         assert not (msg["method"] == "textDocument/publishDiagnostics" and msg["params"]["uri"] == uri), msg
+
+
+def test_workspace_modules_never_run(tmp_path):
+    """The compile worker runs in the server's working directory (in VS Code, the workspace), and the type
+    checkers in the mirror of the workspace, so none of them can import from there instead of importing
+    Coconut, Pyright, or mypy."""
+    ran_file = tmp_path / "ran"
+    workspace = tmp_path / "workspace"
+    (workspace / "coconut").mkdir(parents=True)
+    record_run = "open({ran_file!r}, 'a').write(__name__ + ' ')\n".format(ran_file=str(ran_file))
+    (workspace / "coconut" / "__init__.py").write_text(record_run)
+    (workspace / "pyright.py").write_text(record_run)
+    (workspace / "mypy.py").write_text(record_run)
+    (workspace / "helper.py").write_text("y = 1\n")
+    text = "import helper\nx: str = helper.y\n"
+    (workspace / "main.coco").write_text(text)
+    checkers = [checker for checker in ("pyright", "mypy") if importlib.util.find_spec(checker) is not None]
+    client = LspClient(str(workspace), init_options={checker: True for checker in checkers}, cwd=str(workspace))
+    try:
+        uri = client.open(str(workspace / "main.coco"), text)
+        sources = set()
+
+        def checked(params):
+            if params["uri"] == uri:
+                sources.update(d.get("source") for d in params["diagnostics"])
+            return params["uri"] == uri and sources.issuperset(checkers)
+        client.wait_notification("textDocument/publishDiagnostics", checked, timeout=330)
+    finally:
+        client.close()
+    assert not ran_file.exists(), ran_file.read_text()

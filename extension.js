@@ -2,7 +2,8 @@
 //
 // Syntax highlighting and snippets are contributed declaratively in package.json. This file starts
 // the Coconut language server bundled in ./server (run with a Python interpreter that has Coconut
-// installed) and adds commands for running, compiling, and viewing the compiled Python of Coconut files.
+// installed) and adds commands for running, compiling, and viewing the compiled Python of Coconut files, and for
+// running cells, selections, and statements in the Coconut interpreter.
 
 "use strict";
 
@@ -10,6 +11,7 @@ const path = require("path");
 const cp = require("child_process");
 const vscode = require("vscode");
 const { LanguageClient, TransportKind, State } = require("vscode-languageclient/node");
+const cells = require("./cells");
 
 const COMPILED_SCHEME = "coconut-compiled";
 const DOCS_URL = "https://coconut.readthedocs.io/en/latest/DOCS.html";
@@ -105,6 +107,7 @@ function serverSettings() {
         target: cfg.get("target"),
         strict: cfg.get("strict"),
         lint: cfg.get("languageServer.lint"),
+        pyright: cfg.get("languageServer.pyright"),
         mypy: cfg.get("languageServer.mypy"),
         compileTimeout: cfg.get("languageServer.compileTimeout"),
     };
@@ -485,10 +488,255 @@ async function compileFile() {
     }
 }
 
-async function openInterpreter() {
-    const resource = activeResource();
+// ---------------------------------------------------------------------------------------------
+// the Coconut interpreter, for running cells, selections, and statements
+
+// {terminal, ready}, where ready resolves to the info the interpreter reports once it's ready for input
+let interpreter = null;
+
+function interpreterCwd(resource) {
+    if (resource && resource.scheme === "file") {
+        return path.dirname(resource.fsPath);
+    }
     const folder = (resource && vscode.workspace.getWorkspaceFolder(resource)) || (vscode.workspace.workspaceFolders || [])[0];
-    await runInTerminal(["-m", "coconut", "--interact", ...compileArgs()], resource, folder ? folder.uri.fsPath : undefined);
+    return folder ? folder.uri.fsPath : undefined;
+}
+
+// wait for server/coconut_repl.py to write readyFile, which it does just before the interpreter first prompts
+function waitForInterpreter(terminal, readyFile) {
+    const fs = require("fs");
+    return vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: "Starting the Coconut interpreter" },
+        () => new Promise((resolve, reject) => {
+            const deadline = Date.now() + 120000;
+            const poll = () => {
+                let info = null;
+                try {
+                    info = JSON.parse(fs.readFileSync(readyFile, "utf8"));
+                } catch (err) {
+                    // not written yet
+                }
+                if (info !== null) {
+                    try {
+                        fs.unlinkSync(readyFile);
+                    } catch (err) {
+                        // already gone
+                    }
+                    if (info.error) {
+                        reject(new Error(info.error));
+                    } else if (info.at_prompt) {
+                        resolve(info);
+                    } else {
+                        // an old Coconut that doesn't say when it's at the prompt: give it time to get there
+                        setTimeout(() => resolve(info), 5000);
+                    }
+                } else if (terminal.exitStatus !== undefined) {
+                    reject(new Error("the Coconut interpreter exited (see its terminal for details)"));
+                } else if (Date.now() > deadline) {
+                    reject(new Error("timed out waiting for the Coconut interpreter to start"));
+                } else {
+                    setTimeout(poll, 100);
+                }
+            };
+            poll();
+        }),
+    );
+}
+
+async function getInterpreter(resource) {
+    if (interpreter !== null && interpreter.terminal.exitStatus === undefined) {
+        return interpreter;
+    }
+    const python = await getPython(resource);
+    const readyFile = path.join(require("os").tmpdir(), "coconut-interpreter-" + process.pid + "-" + Date.now() + ".json");
+    const terminal = vscode.window.createTerminal({
+        name: "Coconut Interpreter",
+        shellPath: python,
+        shellArgs: [
+            path.join(extensionContext.extensionPath, "server", "coconut_repl.py"),
+            readyFile,
+            "--interact",
+            ...compileArgs(),
+        ],
+        cwd: interpreterCwd(resource),
+        iconPath: new vscode.ThemeIcon("terminal"),
+    });
+    const ready = waitForInterpreter(terminal, readyFile);
+    ready.catch(() => undefined);  // reported by whoever sends code
+    interpreter = { terminal: terminal, ready: ready };
+    return interpreter;
+}
+
+// send code to the Coconut interpreter (starting it if it isn't running), returning whether it was sent
+async function sendToInterpreter(code, resource) {
+    if (!code) {
+        return false;
+    }
+    const current = await getInterpreter(resource);
+    current.terminal.show(true);
+    let info;
+    try {
+        info = await current.ready;
+    } catch (err) {
+        vscode.window.showErrorMessage("Couldn't start the Coconut interpreter: " + err.message);
+        return false;
+    }
+    if (info.prompt_toolkit === false) {
+        vscode.window.showWarningMessage(
+            "The Coconut interpreter isn't using prompt_toolkit (is COCONUT_STYLE set to none?), "
+            + "so code with more than one line may not run correctly.",
+        );
+    }
+    // a bracketed paste reaches the interpreter as one input, which it compiles and runs as a whole
+    current.terminal.sendText(cells.bracketedPaste(code), true);
+    if (!info.pastes) {
+        // older Coconut versions wait for more lines after a multi-line input that doesn't compile
+        current.terminal.sendText("", true);
+    }
+    return true;
+}
+
+function documentLines(document) {
+    const lines = [];
+    for (let i = 0; i < document.lineCount; i++) {
+        lines.push(document.lineAt(i).text);
+    }
+    return lines;
+}
+
+function linesText(document, start, end) {
+    return documentLines(document).slice(start, end + 1).join("\n");
+}
+
+function moveCursor(editor, line) {
+    const position = new vscode.Position(Math.min(line, editor.document.lineCount - 1), 0);
+    editor.selection = new vscode.Selection(position, position);
+    editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.Default);
+}
+
+function activeCoconutEditor() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== "coconut") {
+        vscode.window.showInformationMessage("Open a Coconut file first.");
+        return null;
+    }
+    return editor;
+}
+
+// the editor for uri, if it's visible, else the active Coconut editor (code lenses pass the document's uri)
+function editorFor(uri) {
+    if (uri instanceof vscode.Uri) {
+        const editor = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === uri.toString());
+        if (editor) {
+            return editor;
+        }
+    }
+    return activeCoconutEditor();
+}
+
+function cellCode(document, cell) {
+    return cell.markdown ? "" : cells.codeToRun(linesText(document, cell.bodyStart, cell.end));
+}
+
+// the cells of editor's document and the index of the one to run: the cell at line, else the one at the cursor
+function cellsAt(editor, line) {
+    const found = cells.findCells(documentLines(editor.document));
+    const at = typeof line === "number" ? line : editor.selection.active.line;
+    return { cells: found, index: cells.cellIndexAt(found, at) };
+}
+
+async function runCell(uri, line, advance = false) {
+    const editor = editorFor(uri);
+    if (!editor) {
+        return;
+    }
+    const { cells: found, index } = cellsAt(editor, line);
+    if (index === -1) {
+        // no cells: run the whole file in the interpreter
+        await sendToInterpreter(cells.codeToRun(editor.document.getText()), editor.document.uri);
+        return;
+    }
+    await sendToInterpreter(cellCode(editor.document, found[index]), editor.document.uri);
+    if (advance && index + 1 < found.length) {
+        moveCursor(editor, found[index + 1].bodyStart);
+    }
+}
+
+async function runCells(uri, line, which) {
+    const editor = editorFor(uri);
+    if (!editor) {
+        return;
+    }
+    const { cells: found, index } = cellsAt(editor, line);
+    if (index === -1) {
+        return;
+    }
+    const selected = which === "above" ? found.slice(0, index) : found.slice(index);
+    const code = selected.map((cell) => cellCode(editor.document, cell)).filter((c) => c).join("\n\n");
+    await sendToInterpreter(code, editor.document.uri);
+}
+
+// run the selection, or, without one, the top-level statement at the cursor (and move to the next statement)
+async function runSelection() {
+    const editor = activeCoconutEditor();
+    if (!editor) {
+        return;
+    }
+    if (!editor.selection.isEmpty) {
+        await sendToInterpreter(cells.codeToRun(editor.document.getText(editor.selection)), editor.document.uri);
+        return;
+    }
+    const statements = cells.topLevelStatements(documentLines(editor.document));
+    const statement = cells.statementAt(statements, editor.selection.active.line);
+    if (statement === null) {
+        return;
+    }
+    await sendToInterpreter(cells.codeToRun(linesText(editor.document, statement.start, statement.end)), editor.document.uri);
+    const next = statements[statements.indexOf(statement) + 1];
+    moveCursor(editor, next ? next.start : editor.document.lineCount - 1);
+}
+
+async function openInterpreter() {
+    const current = await getInterpreter(activeResource());
+    current.terminal.show();
+}
+
+// "Run Cell | Run Above" (or "Run Below", for the first cell) on each cell marker, as in the Jupyter extension
+class CellCodeLensProvider {
+    constructor() {
+        this.changed = new vscode.EventEmitter();
+        this.onDidChangeCodeLenses = this.changed.event;
+    }
+
+    provideCodeLenses(document) {
+        if (!config(document.uri).get("cells.codeLens", true)) {
+            return [];
+        }
+        const lenses = [];
+        const found = cells.findCells(documentLines(document));
+        found.forEach((cell, i) => {
+            if (cell.markdown || cell.start === cell.bodyStart) {
+                return;  // nothing to run, or no marker line to put the lens on
+            }
+            const range = new vscode.Range(cell.start, 0, cell.start, 0);
+            const args = [document.uri, cell.start];
+            lenses.push(new vscode.CodeLens(range, { title: "Run Cell", command: "coconut.runCell", arguments: args }));
+            lenses.push(i === 0
+                ? new vscode.CodeLens(range, { title: "Run Below", command: "coconut.runCellsBelow", arguments: args })
+                : new vscode.CodeLens(range, { title: "Run Above", command: "coconut.runCellsAbove", arguments: args }));
+        });
+        return lenses;
+    }
+}
+
+// the coconut.hasCells context key decides what Ctrl+Enter and Shift+Enter do
+let hasCellsTimer = null;
+
+function updateHasCells() {
+    const editor = vscode.window.activeTextEditor;
+    const has = !!editor && editor.document.languageId === "coconut"
+        && documentLines(editor.document).some((line) => cells.isCellMarker(line));
+    vscode.commands.executeCommand("setContext", "coconut.hasCells", has);
 }
 
 async function installCoconut() {
@@ -527,6 +775,7 @@ async function activate(context) {
         isWholeLine: true,
     });
     context.subscriptions.push(compiledHighlight);
+    const cellCodeLenses = new CellCodeLensProvider();
     context.subscriptions.push(
         outputChannel,
         statusItem,
@@ -546,6 +795,9 @@ async function activate(context) {
             }
         }),
         vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration("coconut.cells.codeLens")) {
+                cellCodeLenses.changed.fire();
+            }
             if (event.affectsConfiguration("coconut.languageServer.enabled")
                 || event.affectsConfiguration("coconut.languageServer.server")
                 || event.affectsConfiguration("coconut.languageServer.pythonPath")
@@ -558,6 +810,25 @@ async function activate(context) {
         vscode.commands.registerCommand("coconut.runFile", runFile),
         vscode.commands.registerCommand("coconut.compileFile", compileFile),
         vscode.commands.registerCommand("coconut.openInterpreter", openInterpreter),
+        vscode.commands.registerCommand("coconut.runCell", (uri, line) => runCell(uri, line)),
+        vscode.commands.registerCommand("coconut.runCellAndAdvance", (uri, line) => runCell(uri, line, true)),
+        vscode.commands.registerCommand("coconut.runCellsAbove", (uri, line) => runCells(uri, line, "above")),
+        vscode.commands.registerCommand("coconut.runCellsBelow", (uri, line) => runCells(uri, line, "below")),
+        vscode.commands.registerCommand("coconut.runSelection", runSelection),
+        vscode.languages.registerCodeLensProvider({ language: "coconut" }, cellCodeLenses),
+        vscode.window.onDidChangeActiveTextEditor(() => updateHasCells()),
+        vscode.workspace.onDidChangeTextDocument((event) => {
+            const editor = vscode.window.activeTextEditor;
+            if (editor && event.document === editor.document) {
+                clearTimeout(hasCellsTimer);
+                hasCellsTimer = setTimeout(updateHasCells, 300);
+            }
+        }),
+        vscode.window.onDidCloseTerminal((closed) => {
+            if (interpreter !== null && closed === interpreter.terminal) {
+                interpreter = null;
+            }
+        }),
         vscode.commands.registerCommand("coconut.installCoconut", installCoconut),
         vscode.commands.registerCommand("coconut.showOutput", () => outputChannel.show()),
         vscode.commands.registerCommand("coconut.openDocumentation", () => vscode.env.openExternal(vscode.Uri.parse(DOCS_URL))),
@@ -579,6 +850,7 @@ async function activate(context) {
     }
 
     updateStatusItem();
+    updateHasCells();
     // queued like restarts, so a restart requested while this start is in progress (e.g. by the Python extension
     // reporting its interpreter during startup) waits for it instead of leaving two servers running
     await queueClientChange(startClient);

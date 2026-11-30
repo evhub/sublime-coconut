@@ -6,13 +6,13 @@ This repository contains [Coconut](https://github.com/evhub/coconut) language su
 - **A Coconut language server**, providing:
   - errors and warnings from the Coconut compiler as you type, with precise locations;
   - linting of the compiled code (undefined names, unused imports and variables, redefinitions), mapped back to your Coconut source;
-  - optional type checking with [mypy](https://mypy-lang.org), also mapped back to your Coconut source;
+  - type checking with [Pyright](https://github.com/microsoft/pyright) (whenever it's installed) or [mypy](https://mypy-lang.org), also mapped back to your Coconut source;
   - hover information: types, signatures, and docstrings, plus Coconut's own documentation for built-ins (`fmap`, `reduce`, ...), keywords (`match`, `data`, `where`, ...), and operators (`|>`, `..>`, `$`, `??`, ...);
   - completions (including while the file doesn't compile yet) and signature help;
   - go to definition (including across `.coco` files), go to type definition, find references, highlight references, and rename;
   - document outline and workspace symbol search;
   - quick fixes to remove unused imports or suppress a warning with `# NOQA`.
-- **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and open the Coconut interpreter.
+- **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and run cells, selections, and statements in the Coconut interpreter.
 
 | Hover docs for Coconut built-ins, live errors and lint | Completions, even while the line doesn't compile |
 | --- | --- |
@@ -39,7 +39,11 @@ The language server runs with the interpreter selected in the [Python extension]
 | Coconut: Show Compiled Python (`Ctrl+K V`) | Opens the compiled Python beside the editor, scrolled to the current line, updating live as you type |
 | Coconut: Run Coconut File | Runs the file in a terminal (`coconut --run --no-write`) |
 | Coconut: Compile Coconut File | Compiles the file to a `.py` next to it |
-| Coconut: Open Coconut Interpreter | Starts the Coconut REPL in a terminal |
+| Coconut: Run Cell (`Ctrl+Enter`, `Cmd+Enter` on macOS) | Runs the cell at the cursor in the Coconut interpreter (see [below](#running-code-in-the-interpreter)) |
+| Coconut: Run Cell and Advance (`Shift+Enter`) | Runs the cell at the cursor, then moves to the next cell |
+| Coconut: Run Cells Above, Run Cell and Below | Runs every cell above the current one, or the current one and every cell below it |
+| Coconut: Run Selection/Line in Coconut Interpreter (`Shift+Enter`) | Runs the selection, or the top-level statement at the cursor (then moves to the next statement) |
+| Coconut: Open Coconut Interpreter | Opens the Coconut interpreter that code is run in |
 | Coconut: Install/Upgrade Coconut in the Selected Interpreter | |
 | Coconut: Restart Language Server | |
 
@@ -49,13 +53,32 @@ The language server runs with the interpreter selected in the [Python extension]
 | --- | --- | --- |
 | `coconut.target` | `"sys"` | Python version to target (Coconut's `--target`), e.g. `"3.8"`, `"2.7"` |
 | `coconut.strict` | `false` | Coconut's `--strict` style checks |
+| `coconut.cells.codeLens` | `true` | Show Run Cell and Run Above/Below links on `# %%` lines |
 | `coconut.languageServer.enabled` | `true` | Start the language server |
 | `coconut.languageServer.server` | `"auto"` | `"auto"`: Coconut's own `coconut --lsp` if the installed Coconut has it, else the bundled server; or `"coconut"` / `"bundled"` (see [below](#which-language-server-runs)) |
 | `coconut.languageServer.pythonPath` | `""` | Interpreter with Coconut installed (default: the Python extension's selection) |
 | `coconut.languageServer.lint` | `true` | Lint compiled code with pyflakes |
+| `coconut.languageServer.pyright` | `"auto"` | Type-check with Pyright on open/save: `"auto"` (whenever Pyright is installed: `pip install pyright`), `true`, or `false` |
 | `coconut.languageServer.mypy` | `false` | Type-check with mypy on open/save (needs `pip install mypy`) |
 | `coconut.languageServer.compileTimeout` | `60` | Seconds before giving up on compiling a file |
 | `coconut.languageServer.command` | `[]` | Advanced: a custom command to start a language server |
+
+### Running code in the interpreter
+
+As with Python files in the Jupyter extension, a `# %%` line starts a cell:
+
+```coconut
+# %%
+data Point(x, y)
+
+# %%
+points = [Point(1, 2), Point(3, 4)]
+points |> map$(.x) |> sum |> print
+```
+
+Each cell's marker line has Run Cell and Run Above (or Run Below) links, `Ctrl+Enter` (`Cmd+Enter` on macOS) runs the cell at the cursor, and `Shift+Enter` runs it and moves to the next cell. In a file without cells, `Shift+Enter` runs the selection, or the top-level statement at the cursor (a whole function or `match` block, say) and moves to the next statement.
+
+Code runs in a Coconut interpreter in the terminal, using the same interpreter as the language server, the `coconut.target` and `coconut.strict` settings, and the directory of the first file run as its working directory. The interpreter keeps its state between runs, so later cells can use what earlier ones defined; to start over, close its terminal (or enter `exit()`).
 
 ## Sublime Text
 
@@ -101,7 +124,7 @@ Any MCP-capable agent (Cursor, Codex, VS Code Copilot, Claude Desktop, ...) can 
 }
 ```
 
-Tools: `coconut_check` (errors and warnings for a file, directory, or snippet, optionally type-checked with mypy), `coconut_compile` (the Python a snippet compiles to), `coconut_docs` (Coconut documentation for any built-in, keyword, or operator), `coconut_hover`, `coconut_definition`, `coconut_references`, and `coconut_symbols`.
+Tools: `coconut_check` (errors and warnings for a file, directory, or snippet, type-checked with Pyright when it's installed, or optionally with mypy), `coconut_compile` (the Python a snippet compiles to), `coconut_docs` (Coconut documentation for any built-in, keyword, or operator), `coconut_hover`, `coconut_definition`, `coconut_references`, and `coconut_symbols`.
 
 ### Command line
 
@@ -109,7 +132,7 @@ The same features are available as one-shot commands, for scripts, CI, and agent
 
 ```bash
 python3 server/coconut_language_server.py check src/              # exit code 1 if there are errors
-python3 server/coconut_language_server.py check src/ --mypy       # also type-check with mypy
+python3 server/coconut_language_server.py check src/ --pyright    # also type-check with Pyright (or --mypy)
 python3 server/coconut_language_server.py compile file.coco --no-line-comments
 python3 server/coconut_language_server.py hover file.coco 12 5
 python3 server/coconut_language_server.py definition file.coco 12 5
@@ -120,7 +143,7 @@ python3 server/coconut_language_server.py docs "|>"
 
 ### Other editors
 
-Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the language server: run `python3 /path/to/sublime-coconut/server/coconut_language_server.py` (LSP over stdio) for files with the `coconut` language ID. Initialization options (also accepted through `workspace/didChangeConfiguration`): `target`, `strict`, `lint`, `mypy`, `compileTimeout`. The server also answers `coconut/compiled` (`{textDocument: {uri}}` → the compiled Python) and `coconut/info` requests.
+Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the language server: run `python3 /path/to/sublime-coconut/server/coconut_language_server.py` (LSP over stdio) for files with the `coconut` language ID. Initialization options (also accepted through `workspace/didChangeConfiguration`): `target`, `strict`, `lint`, `pyright` (`true`, `false`, or `"auto"`), `mypy`, `compileTimeout`. The server also answers `coconut/compiled` (`{textDocument: {uri}}` → the compiled Python) and `coconut/info` requests.
 
 ## Which language server runs
 

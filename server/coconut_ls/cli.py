@@ -97,13 +97,14 @@ class Engine(object):
         if result.get("fatal"):
             raise RuntimeError(result["fatal"])
         diagnostics = list(result.get("diagnostics", []))
-        if self.settings.get("mypy") and result.get("compiled") is not None:
-            from .typecheck import mypy_available, run_mypy
-            if not mypy_available():
-                raise RuntimeError("mypy isn't installed (run: {exe} -m pip install mypy)".format(exe=sys.executable))
-            if text is None:
-                text = read_file(path)
-            diagnostics += run_mypy(os.path.abspath(path), text, result["compiled"], self.overlay, self.roots)
+        if result.get("compiled") is not None:
+            from .typecheck import checker_setting, pyright_available, run_pyright, mypy_available, run_mypy
+            for checker, available, run in (("pyright", pyright_available, run_pyright), ("mypy", mypy_available, run_mypy)):
+                if not checker_setting(self.settings, checker, available):
+                    continue
+                if text is None:
+                    text = read_file(path)
+                diagnostics += run(os.path.abspath(path), text, result["compiled"], self.overlay, self.roots)
         return diagnostics
 
 
@@ -159,6 +160,7 @@ def make_parser():
         p.add_argument("--strict", action="store_true", help="enable Coconut's --strict style checks")
         p.add_argument("--no-lint", action="store_true", help="don't run pyflakes on the compiled code")
         if json_flag == "check":
+            p.add_argument("--pyright", action="store_true", help="also type-check the compiled code with Pyright")
             p.add_argument("--mypy", action="store_true", help="also type-check the compiled code with mypy")
         if json_flag:
             p.add_argument("--json", action="store_true", help="output JSON")
@@ -204,6 +206,8 @@ def settings_from(args):
         settings["strict"] = True
     if getattr(args, "no_lint", False):
         settings["lint"] = False
+    if getattr(args, "pyright", False):
+        settings["pyright"] = True
     if getattr(args, "mypy", False):
         settings["mypy"] = True
     return settings
@@ -262,10 +266,13 @@ def coconut_lsp_main(require_full=True):
     """Coconut's own language server entry point ('coconut --lsp'), or None if unavailable.
 
     With require_full, only the full-featured server merged into Coconut (coconut-develop 3.2.0.post0.dev20
-    and later) counts: the earlier pygls-based 'coconut --lsp' does less than the bundled server."""
+    and later) counts: the earlier pygls-based 'coconut --lsp' does less than the bundled server. It also has to
+    be a version that keeps the workspace off of sys.path in the processes it starts (as python_module_argv
+    does), since earlier ones start them with python -m in the workspace."""
     try:
         if require_full:
             import coconut.lsp.mcp  # noqa: F401 (only exists in the full-featured server)
+            from coconut.util import python_module_argv  # noqa: F401 (only exists in versions that launch safely)
         from coconut.lsp.server import main as coconut_lsp
     except Exception:  # not installed, too old a Coconut, or (for older Coconut versions) a missing dependency
         return None

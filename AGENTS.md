@@ -11,10 +11,11 @@ Coconut has its own language server, `coconut --lsp` (`coconut/lsp/` in the Coco
 | `sublime_coconut/specification.py` | Source of the syntax grammar. `python build.py` (needs [tmtools](https://github.com/evhub/tmtools)) regenerates `langs/Coconut.tmLanguage`; if tmtools isn't available, make the identical edit in both files. |
 | `langs/`, `*.tmPreferences`, `snippets/`, `*.sublime-*`, `coconut_lsp.py` | Sublime Text package (`coconut_lsp.py` registers the language server with the LSP package). `.no-sublime-package` makes Package Control unpack the package so `server/` can run. |
 | `package.json`, `extension.js`, `language-configuration.json`, `snippets.json` | VS Code extension. |
+| `cells.js`, `server/coconut_repl.py` | VS Code's Run Cell/Selection commands: `cells.js` finds cells (`# %%`) and top-level statements; `coconut_repl.py` starts the Coconut interpreter, says when it's ready for input, and runs each bracketed paste the extension sends as a whole. |
 | `server/coconut_language_server.py` | Entry point for the language server, CLI, and MCP server. |
 | `server/coconut_ls/` | The server package (stdlib only; jedi and pyflakes optional). |
 | `server/tests/` | pytest suite: end-to-end LSP tests over stdio, MCP/CLI tests, unit tests. |
-| `test/` | VS Code integration tests (drive a real VS Code via `@vscode/test-electron`). |
+| `test/` | VS Code integration tests (drive a real VS Code via `@vscode/test-electron`), and unit tests for `cells.js` in `test/unit/`. |
 | `scripts/vendor.py` | Bundles jedi/parso/pyflakes into `server/vendor/` (not committed) for the `.vsix`. |
 | `scripts/generate_docs.py` | Regenerates `server/coconut_ls/data/docs.json` (hover docs) from Coconut's `DOCS.md`. |
 
@@ -25,8 +26,8 @@ Coconut has its own language server, `coconut --lsp` (`coconut/lsp/` in the Coco
 - `compiler.py`: runs Coconut (`coconut.api.parse(code, "sys")` with `line_numbers=True`), converts `CoconutSyntaxError`s and captured warnings into diagnostics, lints compiled code with pyflakes. The worker enables Coconut's incremental parsing for inputs under 20KB (much faster recompiles).
 - `sourcemap.py`: maps positions between Coconut source and compiled Python using the `#N (line in Coconut source)` comments plus identifier occurrence matching; `LineDiff` maps lines between the current text and the last successfully compiled text.
 - `intel.py`: jedi on the compiled code (`Analyzer`): hover, completion, signatures, definitions, references, rename. If the cursor's line changed since the last good compile, the expression under the cursor is spliced into the compiled code (`Analyzer.splice`).
-- `overlay.py`: a mirror of the workspace (in a private per-user cache directory) where the Coconut modules a document imports are compiled to `.py` next to copies of the real `.py` files, so jedi and mypy can follow imports of uncompiled `.coco` modules; results in the mirror are mapped back to the real files.
-- `typecheck.py`: optional mypy run over the compiled document in the mirror (setting `mypy`), on open/save in its own thread.
+- `overlay.py`: a mirror of the workspace (in a private per-user cache directory) where the Coconut modules a document imports are compiled to `.py` next to copies of the real `.py` files, so jedi and the type checkers can follow imports of uncompiled `.coco` modules; results in the mirror are mapped back to the real files.
+- `typecheck.py`: Pyright (setting `pyright`: `"auto"` by default, i.e. whenever it's installed) and optional mypy (setting `mypy`) runs over the compiled document in the mirror, on open/save in its own thread. Generated from Coconut's `coconut/lsp/typecheck.py` with relative imports.
 - `symbols.py`: document symbols from the compiled AST; regex index for workspace symbols and cross-file fallbacks.
 - `docs.py`: lookup/formatting of the generated Coconut docs; `cli.py` and `mcp.py` reuse everything above in-process via `cli.Engine`.
 
@@ -36,6 +37,7 @@ Keep the server compatible with Python 3.8+ (no newer syntax) and free of requir
 
 ```bash
 cd server && python -m pytest tests            # needs: pip install -r server/requirements.txt pytest
+npm run test:unit                              # cells.js
 COCONUT_TEST_PYTHON=$(which python) xvfb-run -a npm run test:vscode   # after npm install && python scripts/vendor.py
 ```
 

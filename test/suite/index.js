@@ -3,6 +3,7 @@
 "use strict";
 
 const assert = require("assert");
+const fs = require("fs");
 const path = require("path");
 const vscode = require("vscode");
 
@@ -109,6 +110,62 @@ const tests = {
             (d) => d.uri.scheme === "coconut-compiled" && d.getText().includes("class Point") && !d.getText().includes("(line in Coconut source)"),
         ), 20000);
         assert.strictEqual(compiled.languageId, "python");
+    },
+
+    async "run cells and statements in the Coconut interpreter"() {
+        const folder = vscode.workspace.workspaceFolders[0].uri.fsPath;
+        const file = path.join(folder, "cells.coco");
+        fs.writeFileSync(file, [
+            "# %%",
+            "total = range(5) |> sum",
+            "",
+            "# %%",
+            "def write(name, value):",
+            "    with open(name, \"w\") as f:",
+            "",
+            "        f.write(str(value))",
+            "",
+            "write(\"cell_output.txt\", total)",
+            "",
+            "write(\"statement_output.txt\", total * 2)",
+            "done = True",
+            "",
+        ].join("\n"));
+        const doc = await vscode.workspace.openTextDocument(file);
+        const editor = await vscode.window.showTextDocument(doc);
+        const output = (name) => {
+            try {
+                return fs.readFileSync(path.join(folder, name), "utf8");
+            } catch (err) {
+                return null;
+            }
+        };
+
+        const lenses = await vscode.commands.executeCommand("vscode.executeCodeLensProvider", doc.uri);
+        assert.deepStrictEqual(lenses.map((l) => l.range.start.line + ": " + l.command.title), [
+            "0: Run Cell", "0: Run Below", "3: Run Cell", "3: Run Above",
+        ]);
+
+        // the first cell, as its code lens runs it
+        await vscode.commands.executeCommand("coconut.runCell", doc.uri, 0);
+        // the second cell (with a blank line inside a block), from the cursor
+        editor.selection = new vscode.Selection(5, 0, 5, 0);
+        await vscode.commands.executeCommand("coconut.runCellAndAdvance");
+        assert.strictEqual(await waitFor("the cell's output", () => output("cell_output.txt"), 120000), "10");
+        assert.strictEqual(output("statement_output.txt"), "20");
+
+        // the statement under the cursor, which then moves to the next statement
+        fs.unlinkSync(path.join(folder, "statement_output.txt"));
+        editor.selection = new vscode.Selection(11, 3, 11, 3);
+        await vscode.commands.executeCommand("coconut.runSelection");
+        assert.strictEqual(await waitFor("the statement's output", () => output("statement_output.txt")), "20");
+        assert.strictEqual(editor.selection.active.line, 12);
+
+        // a selection
+        fs.unlinkSync(path.join(folder, "cell_output.txt"));
+        editor.selection = new vscode.Selection(9, 0, 9, 32);
+        await vscode.commands.executeCommand("coconut.runSelection");
+        assert.strictEqual(await waitFor("the selection's output", () => output("cell_output.txt")), "10");
     },
 };
 

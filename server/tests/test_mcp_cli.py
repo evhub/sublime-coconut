@@ -163,6 +163,14 @@ def test_cli_accepts_stdio_flag():
     assert b"unrecognized arguments" not in err
 
 
+def test_cli_check_pyright(tmp_path):
+    pytest.importorskip("pyright")
+    path = tmp_path / "typed.coco"
+    path.write_text("def f(x: int) -> str = x\n")
+    code, out, err = run_cli("check", str(path), "--pyright")
+    assert code == 1 and ':1:24: error: Type "int" is not assignable to return type "str"' in out, out + err
+
+
 def test_cli_check_mypy(tmp_path):
     pytest.importorskip("mypy")
     path = tmp_path / "typed.coco"
@@ -196,7 +204,16 @@ def test_prefers_coconut_lsp_when_available():
         import coconut.lsp.server  # noqa
     except Exception:
         pytest.skip("the installed Coconut has no coconut --lsp")
+    try:
+        from coconut.util import python_module_argv  # noqa (only in versions that start their processes safely)
+    except ImportError:
+        safe_coconut_lsp = False
+    else:
+        safe_coconut_lsp = True
     info, err = _initialize_server_info()
+    # (auto mode only uses a coconut --lsp that keeps the workspace off of sys.path in the processes it starts)
+    assert info.get("name") == ("coconut-lsp" if safe_coconut_lsp else "coconut-language-server"), err
+    info, err = _initialize_server_info("--server", "coconut")
     assert info.get("name") == "coconut-lsp", err
     info, err = _initialize_server_info("--server", "bundled")
     assert info.get("name") == "coconut-language-server", err
@@ -230,4 +247,14 @@ def test_auto_skips_older_coconut_lsp(monkeypatch):
     assert cli.coconut_lsp_main(require_full=False) is old_server.main
     full_mcp = types.ModuleType("coconut.lsp.mcp")
     monkeypatch.setitem(sys.modules, "coconut.lsp.mcp", full_mcp)
+    # (Coconut's own server only counts if it keeps the workspace off of sys.path in the processes it starts)
+    fake_coconut = types.ModuleType("coconut")
+    fake_coconut.__path__ = []
+    monkeypatch.setitem(sys.modules, "coconut", fake_coconut)
+    unsafe_util = types.ModuleType("coconut.util")
+    monkeypatch.setitem(sys.modules, "coconut.util", unsafe_util)
+    assert cli.coconut_lsp_main() is None
+    safe_util = types.ModuleType("coconut.util")
+    safe_util.python_module_argv = lambda python, module, python_args=(): []
+    monkeypatch.setitem(sys.modules, "coconut.util", safe_util)
     assert cli.coconut_lsp_main() is old_server.main

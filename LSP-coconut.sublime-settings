@@ -19,6 +19,8 @@
         "strict": false,
         // lint the compiled code with pyflakes (undefined names, unused variables, ...)
         "lint": true,
+        // type-check with Pyright on open/save: "auto" (whenever Pyright is installed), true, or false
+        "pyright": "auto",
         // type-check with mypy on open/save (pip install mypy)
         "mypy": false
     }
