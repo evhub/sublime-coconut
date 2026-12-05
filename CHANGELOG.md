@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.1
 
 - Type checking: Pyright and mypy no longer report names from Coconut's header, like the `TYPE_CHECKING` that `case def`, pattern-matching functions, and `match` use, as undefined when Coconut's type stubs haven't been installed yet (which `coconut --pyright` and `coconut --mypy` do) or when the workspace has a compiled `__coconut__.py`. The language server now installs the stubs itself if needed and puts them ahead of the workspace on mypy's path.
 
