@@ -317,6 +317,45 @@ def test_mypy_type_checking(project):
         client.close()
 
 
+@pytest.mark.parametrize("checker", ["pyright", "mypy"])
+def test_type_checking_finds_coconut_stubs(tmp_path, checker):
+    # the type checkers find Coconut's stubs even if coconut --pyright or --mypy has never installed them,
+    #  and even if the workspace has a compiled __coconut__.py, so that e.g. the TYPE_CHECKING that
+    #  pattern matching uses is defined
+    pytest.importorskip(checker)
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "__coconut__.py").write_text("compiled_header = True\n")
+    home = tmp_path / "home"
+    home.mkdir()
+    env = dict(os.environ)
+    env["COCONUT_HOME"] = str(home)
+    client = LspClient(str(project), init_options={"pyright": checker == "pyright", "mypy": checker == "mypy"}, env=env)
+    try:
+        text = textwrap.dedent("""
+            case def classify:
+                case(0) = "zero"
+                case(int(n)) = "int"
+                case(_) = "other"
+            def f(int(x)) = x + 1
+            match [a, b] in [1, 2]:
+                print(classify(a), f(b))
+            def g() -> int = 1
+            w: str = g()
+        """)
+        uri = client.open(str(project / "typed.coco"), text)
+        diags = client.wait_notification(
+            "textDocument/publishDiagnostics",
+            lambda p: p["uri"] == uri and any(d.get("source") == checker for d in p["diagnostics"]),
+            timeout=330,
+        )["diagnostics"]
+        # (only errors, since e.g. older versions of Coconut get mypy notes about unchecked annotations)
+        found = sorted((d["range"]["start"]["line"], d["code"]) for d in diags if d.get("source") == checker and d.get("severity") == 1)
+        assert found == [(9, "reportAssignmentType" if checker == "pyright" else "assignment")], diags
+    finally:
+        client.close()
+
+
 def test_utf16_positions(client, project):
     # columns are UTF-16 code units in LSP; the emoji takes two of them
     text = 'foo = 1\nprint("\U0001F600", foo)\n'
