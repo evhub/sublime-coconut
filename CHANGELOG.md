@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Type checking: Pyright and mypy no longer report names from Coconut's header, like the `TYPE_CHECKING` that `case def`, pattern-matching functions, and `match` use, as undefined when Coconut's type stubs haven't been installed yet (which `coconut --pyright` and `coconut --mypy` do) or when the workspace has a compiled `__coconut__.py`. The language server now installs the stubs itself if needed and puts them ahead of the workspace on mypy's path.
+
 ## 2.6.0
 
 - Security ([GHSA-85q3-whq8-63qq](https://github.com/evhub/coconut/security/advisories/GHSA-85q3-whq8-63qq)): opening a Coconut file no longer runs code from the workspace. The language server started its compile worker with `python -m` in its working directory (in VS Code, the workspace), and Pyright and mypy with `python -m` in its mirror of the workspace, so a `coconut` package in the workspace, or a `pyright.py` or `mypy.py` next to an open file, was imported instead of the real one. It now starts them without the workspace on `sys.path`, and in `auto` mode only uses Coconut's own `coconut --lsp` if it does the same (Coconut 3.3.1 and later).

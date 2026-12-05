@@ -12,11 +12,12 @@ SERVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 class LspClient(object):
 
-    def __init__(self, root, init_options=None, cwd=None):
+    def __init__(self, root, init_options=None, cwd=None, env=None):
         self.proc = subprocess.Popen(
             # these tests are for the bundled server, even where 'coconut --lsp' is installed
             [sys.executable, SERVER, "--server", "bundled"],
             cwd=cwd,
+            env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
