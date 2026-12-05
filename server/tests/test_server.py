@@ -349,7 +349,8 @@ def test_type_checking_finds_coconut_stubs(tmp_path, checker):
             lambda p: p["uri"] == uri and any(d.get("source") == checker for d in p["diagnostics"]),
             timeout=330,
         )["diagnostics"]
-        found = sorted((d["range"]["start"]["line"], d["code"]) for d in diags if d.get("source") == checker)
+        # (only errors, since e.g. older versions of Coconut get mypy notes about unchecked annotations)
+        found = sorted((d["range"]["start"]["line"], d["code"]) for d in diags if d.get("source") == checker and d.get("severity") == 1)
         assert found == [(9, "reportAssignmentType" if checker == "pyright" else "assignment")], diags
     finally:
         client.close()
