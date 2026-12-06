@@ -5,6 +5,7 @@ This module imports Coconut lazily, and is normally run inside a separate worker
 compile can be killed without taking the server down.
 """
 
+import os
 import re
 import sys
 import threading
@@ -294,6 +295,39 @@ def compile_coconut(code, settings=None):
             traceback.print_exc(file=sys.stderr)
 
     return {"compiled": compiled, "diagnostics": diagnostics}
+
+
+def coconut_has_formatter():
+    """Whether the installed Coconut has a formatter, worked out without importing Coconut (which only the worker does)."""
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("coconut")
+    except (ImportError, ValueError):
+        return False
+    return any(os.path.isfile(os.path.join(loc, "formatter.py")) for loc in (spec and spec.submodule_search_locations) or ())
+
+
+def format_document(code):
+    """Format code with Coconut's formatter; returns {"formatted": str, "warnings": [str]} or {"error": message}."""
+    try:
+        from coconut.formatter import format_code
+        from coconut.exceptions import CoconutException
+        from coconut.terminal import logger
+    except ImportError:
+        return {"error": "this version of Coconut doesn't have a formatter (upgrade Coconut to format Coconut code)"}
+    with _coconut_lock:
+        # (the formatter collects the warnings from the compiles it does itself, which the hook
+        #  from _install_warning_hook would take instead, so it's removed while formatting)
+        hook = logger.__dict__.pop("warn_err", None)
+        try:
+            with logger.collect_warnings() as warnings:
+                formatted = format_code(code)
+        except CoconutException as err:
+            return {"error": str(err).split("\n", 1)[0]}
+        finally:
+            if hook is not None:
+                logger.warn_err = hook
+    return {"formatted": formatted, "warnings": [str(warning).split("\n", 1)[0] for warning in warnings]}
 
 
 # -----------------------------------------------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 """Tests for the MCP server and the command-line interface."""
 
 import json
+import importlib.util
 import os
 import queue
 import subprocess
@@ -21,6 +22,12 @@ CODE = textwrap.dedent('''\
 
     origin = Point(0, 0) |> scale$(k=2)
 ''')
+
+
+UNFORMATTED = "def f( x ) = x+1\nclass A:\n\n    y=[1,2]\nprint(f(1) , A.y)\n"
+FORMATTED = "def f(x) = x + 1\n\n\nclass A:\n    y = [1, 2]\n\n\nprint(f(1), A.y)\n"
+
+needs_formatter = pytest.mark.skipif(importlib.util.find_spec("coconut.formatter") is None, reason="needs a version of Coconut with a formatter")
 
 
 @pytest.fixture(scope="module")
@@ -75,7 +82,7 @@ def tool(mcp, name, **args):
 
 def test_mcp_tools_list(mcp):
     names = [t["name"] for t in mcp("tools/list")["result"]["tools"]]
-    assert names == ["coconut_check", "coconut_compile", "coconut_docs", "coconut_hover",
+    assert names == ["coconut_check", "coconut_compile", "coconut_format", "coconut_docs", "coconut_hover",
                      "coconut_definition", "coconut_references", "coconut_symbols"]
 
 
@@ -120,6 +127,24 @@ def test_mcp_code_intelligence(mcp, coco_file):
     assert err
 
 
+@needs_formatter
+def test_mcp_format(mcp, tmp_path):
+    text, err = tool(mcp, "coconut_format", code=UNFORMATTED)
+    assert not err
+    assert text == FORMATTED
+    text, err = tool(mcp, "coconut_format", code="x = (\n")
+    assert err
+    path = tmp_path / "messy.coco"
+    path.write_text(UNFORMATTED)
+    text, err = tool(mcp, "coconut_format", path=str(tmp_path), check=True)
+    assert not err
+    assert text.startswith("Would reformat 1 of 1 file.") and "messy.coco" in text, text
+    assert path.read_text() == UNFORMATTED
+    text, err = tool(mcp, "coconut_format", path=str(path))
+    assert text.startswith("Reformatted 1 of 1 file."), text
+    assert path.read_text() == FORMATTED
+
+
 def test_mcp_unknown(mcp):
     assert mcp("bogus/method")["error"]["code"] == -32601
     text, err = tool(mcp, "nope")
@@ -154,6 +179,27 @@ def test_cli_position_commands(coco_file):
     assert code == 0 and "def scale(p, k):" in out
     code, out, err = run_cli("docs", "fmap")
     assert code == 0 and "fmap" in out
+
+
+@needs_formatter
+def test_cli_format(tmp_path):
+    messy = tmp_path / "messy.coco"
+    messy.write_bytes(UNFORMATTED.replace("\n", "\r\n").encode("utf-8"))
+    clean = tmp_path / "clean.coco"
+    clean.write_bytes(FORMATTED.encode("utf-8"))
+    code, out, err = run_cli("format", "--check", str(tmp_path))
+    assert code == 1
+    assert "would reformat" in out and "messy.coco" in out and "clean.coco" not in out, out
+    assert messy.read_bytes() == UNFORMATTED.replace("\n", "\r\n").encode("utf-8")
+    code, out, err = run_cli("format", str(tmp_path))
+    assert code == 0, err
+    # (the file's line endings are kept)
+    assert messy.read_bytes() == FORMATTED.replace("\n", "\r\n").encode("utf-8")
+    assert run_cli("format", "--check", str(tmp_path))[0] == 0
+    broken = tmp_path / "broken.coco"
+    broken.write_text("x = (\n")
+    code, out, err = run_cli("format", str(broken))
+    assert code == 1 and "error" in err
 
 
 def test_cli_accepts_stdio_flag():

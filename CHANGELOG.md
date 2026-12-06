@@ -6,6 +6,8 @@
 - Highlight Coconut's new `frozendict` built-in and its collection literal letters: `fd{...}`/`df{...}` (frozendicts), `d{...}` (dicts), and `fs{...}`/`sf{...}` (frozensets), in any case.
 - Type checking: Pyright and mypy errors that mention the code Coconut compiles to are now shown in terms of the Coconut code, rather than left out: e.g. the type of `(.+1)` is shown as `(. + int)`, `add$(?, 1)` as `partial[int]`, and `(a=1, b="x")` as `(a: int, b: str)`, and a `match` or `case def` that doesn't handle every `case data` variant gets `not every case data variant is handled (unhandled: ...)`. (As in Coconut's `coconut --lsp`, which the bundled server's new `typecheck_messages.py` is copied from.)
 
+- Formatting: with versions of Coconut that have a formatter (`coconut --format`), the bundled language server formats documents (Format Document, and format on save if it's turned on), as `coconut --lsp` does. The formatter only changes whitespace (spacing around operators and commas, blank lines between definitions, trailing whitespace), and checks that the formatted code compiles to the same thing. The CLI has a new `format` command (`--check` lists the files that would change), and the MCP server a new `coconut_format` tool.
+
 ## 2.6.1
 
 - Type checking: Pyright and mypy no longer report names from Coconut's header, like the `TYPE_CHECKING` that `case def`, pattern-matching functions, and `match` use, as undefined when Coconut's type stubs haven't been installed yet (which `coconut --pyright` and `coconut --mypy` do) or when the workspace has a compiled `__coconut__.py`. The language server now installs the stubs itself if needed and puts them ahead of the workspace on mypy's path.
