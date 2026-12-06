@@ -183,6 +183,9 @@ def test_cli_check_mypy(tmp_path):
 def test_cli_check_internals(tmp_path, checker):
     # errors that mention Coconut's internals are put in terms of the Coconut code, rather than left out
     pytest.importorskip(checker)
+    # (only Coconut versions that have coconut.typecheck_messages give operator sections types like
+    #  _coconut_operator_section[...]; for older ones, (.+1) is a plain partial)
+    pytest.importorskip("coconut.typecheck_messages")
     path = tmp_path / "sections.coco"
     path.write_text("x: int = (.+1)\n")
     code, out, err = run_cli("check", str(path), "--" + checker)
