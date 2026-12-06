@@ -4,6 +4,7 @@
 
 - Highlight Coconut's new `matches` operator (`x matches <pattern>`, a `True`/`False` pattern test with the precedence of `in`), and complete it as a keyword in the bundled language server.
 - Highlight Coconut's new `frozendict` built-in and its collection literal letters: `fd{...}`/`df{...}` (frozendicts), `d{...}` (dicts), and `fs{...}`/`sf{...}` (frozensets), in any case.
+- Type checking: Pyright and mypy errors that mention the code Coconut compiles to are now shown in terms of the Coconut code, rather than left out: e.g. the type of `(.+1)` is shown as `(. + int)`, `add$(?, 1)` as `partial[int]`, and `(a=1, b="x")` as `(a: int, b: str)`, and a `match` or `case def` that doesn't handle every `case data` variant gets `not every case data variant is handled (unhandled: ...)`. (As in Coconut's `coconut --lsp`, which the bundled server's new `typecheck_messages.py` is copied from.)
 
 ## 2.6.1
 
