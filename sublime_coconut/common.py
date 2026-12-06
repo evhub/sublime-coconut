@@ -351,7 +351,7 @@ syntax = {
         0x0230:
         {
             'name': 'meta.structure.dictionary.{SCOPE}',
-            'begin': r'([sSfFmM])?\{',
+            'begin': r'([fF][sSdD]|[sSdD][fF]|[sSfFmMdD])?\{',
             'beginCaptures':
             {
                 1: {'name': 'storage.type.string.prefix.{SCOPE}'}

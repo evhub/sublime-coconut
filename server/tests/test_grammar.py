@@ -1,4 +1,4 @@
-"""Tests that the syntax highlighting grammar keeps up with Coconut's built-ins, keywords, and string prefixes.
+"""Tests that the syntax highlighting grammar keeps up with Coconut's built-ins, keywords, and string and collection prefixes.
 
 These read the lists of built-ins and keywords from the installed Coconut, so a new
 built-in or keyword in Coconut fails here until the grammar highlights it too.
@@ -87,3 +87,18 @@ def test_string_prefixes(grammar, prefix):
                 matched = True
                 break
         assert matched, "no string rule starts at " + repr(text)
+
+
+@pytest.mark.parametrize("prefix", [
+    "", "s", "S", "m", "f", "fs", "sf", "SF", "d", "D", "fd", "df", "FD", "Df",
+])
+def test_collection_prefixes(grammar, prefix):
+    """Set, multiset, frozenset, dict, and frozendict literals: s{}, m{}, fs{}, d{}, fd{}, etc."""
+    text = prefix + "{1: 2}"
+    matched = False
+    for rule, regex in compiled_regexes(grammar, "begin"):
+        m = regex.match(text)
+        if m is not None and m.group(0) == prefix + "{" and rule.get("name", "").startswith("meta.structure.dictionary."):
+            matched = (m.group(1) or "") == prefix
+            break
+    assert matched, "no collection rule highlights the prefix of " + repr(text)

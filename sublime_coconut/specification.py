@@ -236,7 +236,7 @@ syntax['repository'].update({
                 r'property|(py_)?reversed|set|slice|staticmethod|(py_)?str|(py_)?super|type|'
                 r'(py_)?map|(py_)?zip|(process|thread|async)_map|count|starmap|zip_longest|'
                 r'multi_enumerate|cartesian_product|reiterable|scan|iterate|unfold|groupsof|Expected|'
-                r'flip|const|lift(_apart)?|flatten|(py_)?filter|multiset|cycle|windowsof|and_then(_await)?|TYPE_CHECKING'
+                r'flip|const|lift(_apart)?|flatten|(py_)?filter|multiset|frozendict|cycle|windowsof|and_then(_await)?|TYPE_CHECKING'
                 r')\b'
             )
         },
