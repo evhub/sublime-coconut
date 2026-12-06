@@ -64,6 +64,8 @@ The language server runs with the interpreter selected in the [Python extension]
 | `coconut.languageServer.compileTimeout` | `60` | Seconds before giving up on compiling a file |
 | `coconut.languageServer.command` | `[]` | Advanced: a custom command to start a language server |
 
+To format Coconut files whenever you save them (with a version of Coconut that has a formatter), add `"[coconut]": {"editor.formatOnSave": true}` to your settings.
+
 ### Running code in the interpreter
 
 As with Python files in the Jupyter extension, a `# %%` line starts a cell:
@@ -96,6 +98,8 @@ The Coconut language server then starts automatically for Coconut files, using `
     "command": ["/path/to/venv/bin/python", "${server_path}"]
 }
 ```
+
+LSP: Format File formats a Coconut file with Coconut's formatter (with a version of Coconut that has one); to do that whenever you save, set `"lsp_format_on_save": true` in Preferences → Package Settings → LSP → Settings.
 
 ## AI agents
 
