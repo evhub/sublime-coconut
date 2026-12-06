@@ -11,7 +11,8 @@ This repository contains [Coconut](https://github.com/evhub/coconut) language su
   - completions (including while the file doesn't compile yet) and signature help;
   - go to definition (including across `.coco` files), go to type definition, find references, highlight references, and rename;
   - document outline and workspace symbol search;
-  - quick fixes to remove unused imports or suppress a warning with `# NOQA`.
+  - quick fixes to remove unused imports or suppress a warning with `# NOQA`;
+  - formatting with Coconut's formatter (`coconut --format`), with versions of Coconut that have one.
 - **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and run cells, selections, and statements in the Coconut interpreter.
 
 | Hover docs for Coconut built-ins, live errors and lint | Completions, even while the line doesn't compile |
@@ -63,6 +64,8 @@ The language server runs with the interpreter selected in the [Python extension]
 | `coconut.languageServer.compileTimeout` | `60` | Seconds before giving up on compiling a file |
 | `coconut.languageServer.command` | `[]` | Advanced: a custom command to start a language server |
 
+To format Coconut files whenever you save them (with a version of Coconut that has a formatter), add `"[coconut]": {"editor.formatOnSave": true}` to your settings.
+
 ### Running code in the interpreter
 
 As with Python files in the Jupyter extension, a `# %%` line starts a cell:
@@ -96,6 +99,8 @@ The Coconut language server then starts automatically for Coconut files, using `
 }
 ```
 
+LSP: Format File formats a Coconut file with Coconut's formatter (with a version of Coconut that has one); to do that whenever you save, set `"lsp_format_on_save": true` in Preferences → Package Settings → LSP → Settings.
+
 ## AI agents
 
 The language server, a [Model Context Protocol](https://modelcontextprotocol.io) server, and a command-line interface all make Coconut tooling available to AI coding agents. They need Python 3 with Coconut installed (`pip install coconut jedi pyflakes`).
@@ -124,7 +129,7 @@ Any MCP-capable agent (Cursor, Codex, VS Code Copilot, Claude Desktop, ...) can 
 }
 ```
 
-Tools: `coconut_check` (errors and warnings for a file, directory, or snippet, type-checked with Pyright when it's installed, or optionally with mypy), `coconut_compile` (the Python a snippet compiles to), `coconut_docs` (Coconut documentation for any built-in, keyword, or operator), `coconut_hover`, `coconut_definition`, `coconut_references`, and `coconut_symbols`.
+Tools: `coconut_check` (errors and warnings for a file, directory, or snippet, type-checked with Pyright when it's installed, or optionally with mypy), `coconut_compile` (the Python a snippet compiles to), `coconut_format` (format a snippet, or files in place, with Coconut's formatter), `coconut_docs` (Coconut documentation for any built-in, keyword, or operator), `coconut_hover`, `coconut_definition`, `coconut_references`, and `coconut_symbols`.
 
 ### Command line
 
@@ -138,6 +143,7 @@ python3 server/coconut_language_server.py hover file.coco 12 5
 python3 server/coconut_language_server.py definition file.coco 12 5
 python3 server/coconut_language_server.py references file.coco 12 5
 python3 server/coconut_language_server.py symbols file.coco
+python3 server/coconut_language_server.py format src/ --check      # list files that would be reformatted (without --check: reformat them)
 python3 server/coconut_language_server.py docs "|>"
 ```
 

@@ -32,6 +32,12 @@ HELPERS = textwrap.dedent('''\
 ''')
 
 
+UNFORMATTED = "def f( x ) = x+1\nclass A:\n\n    y=[1,2]\nprint(f(1) , A.y)\n"
+FORMATTED = "def f(x) = x + 1\n\n\nclass A:\n    y = [1, 2]\n\n\nprint(f(1), A.y)\n"
+
+has_formatter = importlib.util.find_spec("coconut.formatter") is not None
+
+
 def pos(text, line, needle, offset=0, nth=0):
     """Position of the nth occurrence of needle on (0-based) line, plus offset."""
     src = text.splitlines()[line]
@@ -73,6 +79,7 @@ def test_capabilities(client):
     for cap in ("hoverProvider", "completionProvider", "definitionProvider", "referencesProvider",
                 "documentSymbolProvider", "workspaceSymbolProvider", "renameProvider", "signatureHelpProvider"):
         assert caps[cap]
+    assert caps["documentFormattingProvider"] == has_formatter
 
 
 def test_syntax_error_diagnostic(client, project):
@@ -368,6 +375,22 @@ def test_utf16_positions(client, project):
     assert starts == [(0, 0, 3), (1, 12, 15)]
     edit = client.request("textDocument/rename", {"textDocument": td(uri), "position": {"line": 1, "character": 13}, "newName": "bar"})
     assert sorted(e["range"]["start"]["character"] for e in edit["changes"][uri]) == [0, 12]
+
+
+@pytest.mark.skipif(not has_formatter, reason="needs a version of Coconut with a formatter")
+def test_formatting(client, project):
+    options = {"tabSize": 4, "insertSpaces": True}
+    uri = client.open(os.path.join(project, "unformatted.coco"), UNFORMATTED)
+    edits = client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120)
+    assert edits == [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 5, "character": 0}}, "newText": FORMATTED}]
+    # formatted code doesn't change
+    uri = client.open(os.path.join(project, "formatted.coco"), FORMATTED)
+    assert client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120) == []
+    # code that doesn't compile can't be formatted
+    uri = client.open(os.path.join(project, "unformattable.coco"), "x = (\n")
+    with pytest.raises(LspError) as err:
+        client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120)
+    assert "can't format" in str(err.value)
 
 
 def test_rename_refused_when_file_has_errors(client, project):

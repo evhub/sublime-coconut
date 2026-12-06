@@ -1,5 +1,6 @@
 """Unit tests for source mapping, diagnostics, docs, snippets, and running without jedi."""
 
+import importlib.util
 import os
 import re
 
@@ -102,6 +103,16 @@ def test_snippets_compile():
         result = compile_coconut(body)
         problems = [d["message"] for d in result["diagnostics"] if d["severity"] == 1 or "deprecated" in d["message"]]
         assert result["compiled"] is not None and not problems, (name, body, problems)
+
+
+def test_format_without_formatter(monkeypatch):
+    # older versions of Coconut have no formatter
+    import sys
+    from coconut_ls.compiler import format_document
+    from coconut_ls.compiler import coconut_has_formatter
+    assert coconut_has_formatter() == (importlib.util.find_spec("coconut.formatter") is not None)
+    monkeypatch.setitem(sys.modules, "coconut.formatter", None)
+    assert "doesn't have a formatter" in format_document("x=1\n")["error"]
 
 
 def test_works_without_jedi(monkeypatch):
