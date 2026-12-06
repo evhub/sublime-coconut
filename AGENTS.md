@@ -28,6 +28,7 @@ Coconut has its own language server, `coconut --lsp` (`coconut/lsp/` in the Coco
 - `intel.py`: jedi on the compiled code (`Analyzer`): hover, completion, signatures, definitions, references, rename. If the cursor's line changed since the last good compile, the expression under the cursor is spliced into the compiled code (`Analyzer.splice`).
 - `overlay.py`: a mirror of the workspace (in a private per-user cache directory) where the Coconut modules a document imports are compiled to `.py` next to copies of the real `.py` files, so jedi and the type checkers can follow imports of uncompiled `.coco` modules; results in the mirror are mapped back to the real files.
 - `typecheck.py`: Pyright (setting `pyright`: `"auto"` by default, i.e. whenever it's installed) and optional mypy (setting `mypy`) runs over the compiled document in the mirror, on open/save in its own thread. Generated from Coconut's `coconut/lsp/typecheck.py` with relative imports.
+- `typecheck_messages.py`: rewrites type checkers' messages about Coconut's internals (e.g. `_coconut_operator_section[...]`) in terms of the Coconut code. A copy of Coconut's `coconut/typecheck_messages.py` (without its `coconut.root` import); `test_typecheck_messages_match_coconut` checks that they agree.
 - `symbols.py`: document symbols from the compiled AST; regex index for workspace symbols and cross-file fallbacks.
 - `docs.py`: lookup/formatting of the generated Coconut docs; `cli.py` and `mcp.py` reuse everything above in-process via `cli.Engine`.
 

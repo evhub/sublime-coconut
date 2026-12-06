@@ -127,3 +127,46 @@ def test_no_infer_variance_for_mypy():
     assert "infer_variance" in compile_coconut(code, {"target": "3.11"})["compiled"]
     assert "infer_variance" not in compile_coconut(code, {"target": "3.11", "mypy": True})["compiled"]
     assert "infer_variance" not in compile_coconut(code, {"target": "3.11", "no_infer_variance": True})["compiled"]
+
+
+TYPECHECK_MESSAGES = [
+    ('Type "_coconut_complex_partial[int]" is not assignable to declared type "int"', 'Type "partial[int]" is not assignable to declared type "int"'),
+    (
+        'Type "_coconut_operator_section[_coconut_add_func, int]" is not assignable to declared type "int"\n  "_coconut_operator_section[_coconut_add_func, int]" is not assignable to "int"',
+        'Type "(. + int)" is not assignable to declared type "int"\n  "(. + int)" is not assignable to "int"',
+    ),
+    ('"_coconut_left_section[_coconut_lt_func, list[int]]"', '"(list[int] < .)"'),
+    ('Type "(_coconut_obj: Unknown) -> Unknown"', 'Type "(obj: Unknown) -> Unknown"'),
+    ('"_coconut_itemgetter_0" and "_coconut_itemgetter_neg_1"', '"(.[0])" and "(.[-1])"'),
+    ('Type "_coconut_mul_func" and "_coconut.operator._coconut_minus_func"', 'Type "(*)" and "(-)"'),
+    ('"Overload[(_x: _T@_coconut_comma_op) -> Tuple[_T@_coconut_comma_op]]"', '"Overload[(_x: _T) -> Tuple[_T]]"'),
+    ('"_coconut_anon_namedtuple_1a_4b_c2[int, list[str]]"', '"(a: int, b_c2: list[str])"'),
+    ('"_coconut_updater" and "_coconut_frozendict[str, int]" and "__coconut__._coconut_map[int]"', '"update section" and "frozendict[str, int]" and "map[int]"'),
+    ('Property "x" defined in "Point@base1" is read-only', 'Property "x" defined in "Point" is read-only'),
+    (
+        'Argument of type "UnhandledCaseDataVariants[Square | Rect]" cannot be assigned to parameter "leftover" of type "ExhaustiveMatch" in function "match_must_handle_case_data"\n  "UnhandledCaseDataVariants[Square | Rect]" is not assignable to "ExhaustiveMatch"',
+        "not every case data variant is handled (unhandled: Square | Rect)",
+    ),
+    (
+        'Argument 1 to "match_must_be_total" has incompatible type "int | str"; expected "Never"',
+        "not every possible value is handled, but this match must be total (unhandled: int | str)",
+    ),
+    ('"is_coconut_file" is not defined', '"is_coconut_file" is not defined'),
+]
+
+
+def test_typecheck_messages():
+    # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
+    from coconut_ls.typecheck_messages import clean_message, mentions_internals
+    for message, cleaned in TYPECHECK_MESSAGES:
+        assert clean_message(message) == cleaned, message
+    assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
+    assert not mentions_internals('"is_coconut_file" is not defined')
+
+
+def test_typecheck_messages_match_coconut():
+    # typecheck_messages.py is a copy of Coconut's coconut/typecheck_messages.py, so they should agree
+    coconut_messages = pytest.importorskip("coconut.typecheck_messages")
+    from coconut_ls.typecheck_messages import clean_message
+    for message, _ in TYPECHECK_MESSAGES:
+        assert clean_message(message) == coconut_messages.clean_message(message), message
