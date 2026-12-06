@@ -117,7 +117,7 @@
 		</dict>
 		<dict>
 			<key>match</key>
-			<string>\b(and|in|is|not|or)\b</string>
+			<string>\b(and|in|is|not|or|(?&lt;!\\|\.)matches)\b</string>
 			<key>name</key>
 			<string>keyword.operator.bool.logical.coconut</string>
 		</dict>

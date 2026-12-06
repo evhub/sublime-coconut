@@ -85,6 +85,12 @@ syntax['patterns'].update({
             )
         },
 
+        0x00B0:
+        {
+            'name' : 'keyword.operator.bool.logical.{SCOPE}',
+            'match': r'\b(and|in|is|not|or|(?<!\\|\.)matches)\b'
+        },
+
         0x00C0:
         {
             'name' : 'keyword.other.{SCOPE}',
