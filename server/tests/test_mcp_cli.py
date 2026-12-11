@@ -30,6 +30,19 @@ FORMATTED = "def f(x) = x + 1\n\n\nclass A:\n    y = [1, 2]\n\n\nprint(f(1), A.y
 needs_formatter = pytest.mark.skipif(importlib.util.find_spec("coconut.formatter") is None, reason="needs a version of Coconut with a formatter")
 
 
+def formatter_has_line_length():
+    """Whether Coconut's formatter takes its line length from the project's [tool.coconut] configuration."""
+    try:
+        from coconut.formatter import configured_line_length  # NOQA
+    except ImportError:
+        return False
+    return True
+
+
+LONG_LINE = "result = some_function(argument_number_one, argument_number_two, argument_number_three, x)\n"
+LONG_LINE_SPLIT = "result = some_function(\n    argument_number_one, argument_number_two, argument_number_three, x\n)\n"
+
+
 @pytest.fixture(scope="module")
 def coco_file(tmp_path_factory):
     path = tmp_path_factory.mktemp("cli") / "geo.coco"
@@ -143,6 +156,25 @@ def test_mcp_format(mcp, tmp_path):
     text, err = tool(mcp, "coconut_format", path=str(path))
     assert text.startswith("Reformatted 1 of 1 file."), text
     assert path.read_text() == FORMATTED
+
+
+@pytest.mark.skipif(not formatter_has_line_length(), reason="needs a version of Coconut whose formatter has a configurable line length")
+def test_mcp_format_line_length(mcp, tmp_path):
+    long_path = tmp_path / "long_line.coco"
+    long_path.write_text(LONG_LINE)
+    # lines are split when they're longer than 120 characters by default
+    text, err = tool(mcp, "coconut_format", path=str(long_path))
+    assert not err and long_path.read_text() == LONG_LINE, (text, long_path.read_text())
+    # or than the line-length in the project's [tool.coconut] configuration
+    (tmp_path / "pyproject.toml").write_text("[tool.coconut]\nline-length = 88\n")
+    text, err = tool(mcp, "coconut_format", code=LONG_LINE, path=str(long_path))
+    assert not err and text == LONG_LINE_SPLIT, text
+    text, err = tool(mcp, "coconut_format", path=str(long_path))
+    assert not err and long_path.read_text() == LONG_LINE_SPLIT, (text, long_path.read_text())
+    # the format CLI command too
+    long_path.write_text(LONG_LINE)
+    code, out, err = run_cli("format", str(long_path))
+    assert code == 0 and long_path.read_text() == LONG_LINE_SPLIT, (out, err)
 
 
 def test_mcp_unknown(mcp):

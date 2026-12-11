@@ -38,6 +38,19 @@ FORMATTED = "def f(x) = x + 1\n\n\nclass A:\n    y = [1, 2]\n\n\nprint(f(1), A.y
 has_formatter = importlib.util.find_spec("coconut.formatter") is not None
 
 
+def formatter_has_line_length():
+    """Whether Coconut's formatter takes its line length from the project's [tool.coconut] configuration."""
+    try:
+        from coconut.formatter import configured_line_length  # NOQA
+    except ImportError:
+        return False
+    return True
+
+
+LONG_LINE = "result = some_function(argument_number_one, argument_number_two, argument_number_three, x)\n"
+LONG_LINE_SPLIT = "result = some_function(\n    argument_number_one, argument_number_two, argument_number_three, x\n)\n"
+
+
 def pos(text, line, needle, offset=0, nth=0):
     """Position of the nth occurrence of needle on (0-based) line, plus offset."""
     src = text.splitlines()[line]
@@ -391,6 +404,22 @@ def test_formatting(client, project):
     with pytest.raises(LspError) as err:
         client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120)
     assert "can't format" in str(err.value)
+
+
+@pytest.mark.skipif(not formatter_has_line_length(), reason="needs a version of Coconut whose formatter has a configurable line length")
+def test_formatting_line_length(client, project):
+    options = {"tabSize": 4, "insertSpaces": True}
+    # lines are split when they're longer than 120 characters by default
+    uri = client.open(os.path.join(project, "long_line.coco"), LONG_LINE)
+    assert client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120) == []
+    # or than the line-length in the project's [tool.coconut] configuration
+    sub_project = os.path.join(project, "short_lines")
+    os.mkdir(sub_project)
+    with open(os.path.join(sub_project, "pyproject.toml"), "w") as config_file:
+        config_file.write("[tool.coconut]\nline-length = 88\n")
+    uri = client.open(os.path.join(sub_project, "long_line.coco"), LONG_LINE)
+    edits = client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120)
+    assert [edit["newText"] for edit in edits] == [LONG_LINE_SPLIT]
 
 
 def test_rename_refused_when_file_has_errors(client, project):
