@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.0
 
 - Highlight Coconut's new `matches` operator (`x matches <pattern>`, a `True`/`False` pattern test with the precedence of `in`), and complete it as a keyword in the bundled language server.
 - Highlight Coconut's new `frozendict` built-in and its collection literal letters: `fd{...}`/`df{...}` (frozendicts), `d{...}` (dicts), and `fs{...}`/`sf{...}` (frozensets), in any case.
