@@ -18,18 +18,30 @@ if (net.setDefaultAutoSelectFamilyAttemptTimeout) {
     net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
 }
 
+// @vscode/test-electron (through at least 3.1.0) doesn't wait for its check of the downloaded archive when unpacking it
+//  fails, so when the connection drops, that check's rejection goes unhandled, which ends the process before the download
+//  is retried (by test-electron or by getVSCode), so getVSCode just logs rejections like that
+function logDownloadRejection(err) {
+    console.error("Downloading VS Code failed (retrying):", err);
+}
+
 // downloads VS Code (or finds it in .vscode-test), retrying network errors, so only the tests themselves can fail the run
-async function getVSCode() {
-    for (let attempt = 1; ; attempt++) {
-        try {
-            return await downloadAndUnzipVSCode({});
-        } catch (err) {
-            if (attempt >= DOWNLOAD_ATTEMPTS) {
-                throw err;
+async function getVSCode(download = downloadAndUnzipVSCode, retryDelay = 5000) {
+    process.on("unhandledRejection", logDownloadRejection);
+    try {
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return await download({});
+            } catch (err) {
+                if (attempt >= DOWNLOAD_ATTEMPTS) {
+                    throw err;
+                }
+                console.error(`Downloading VS Code failed (attempt ${attempt} of ${DOWNLOAD_ATTEMPTS}), retrying:`, err);
+                await new Promise((resolve) => setTimeout(resolve, retryDelay * attempt));
             }
-            console.error(`Downloading VS Code failed (attempt ${attempt} of ${DOWNLOAD_ATTEMPTS}), retrying:`, err);
-            await new Promise((resolve) => setTimeout(resolve, 5000 * attempt));
         }
+    } finally {
+        process.off("unhandledRejection", logDownloadRejection);
     }
 }
 
@@ -70,4 +82,8 @@ async function main() {
     }
 }
 
-main();
+module.exports = { getVSCode };
+
+if (require.main === module) {
+    main();
+}

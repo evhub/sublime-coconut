@@ -44,7 +44,7 @@
         "vendor": "python3 scripts/vendor.py",
         "vscode:prepublish": "python3 scripts/vendor.py",
         "test": "cd server && python3 -m pytest tests",
-        "test:unit": "node --test test/unit/cells.test.js",
+        "test:unit": "node --test test/unit/cells.test.js test/unit/runTest.test.js",
         "package": "vsce package",
         "test:vscode": "node test/runTest.js"
     },
