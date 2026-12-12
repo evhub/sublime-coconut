@@ -3,12 +3,16 @@
 import os
 import re
 import sys
+import difflib
 import threading
 import time
 import traceback
 
 from . import __version__, docs
-from .compiler import DEFAULT_SETTINGS, SEVERITY_ERROR, coconut_has_formatter, first_error_line, make_range, repair_source
+from .compiler import (
+    DEFAULT_SETTINGS, SEVERITY_ERROR, coconut_has_formatter, coconut_has_range_formatter, first_error_line, make_range,
+    repair_source,
+)
 from .intel import Analyzer, jedi_available
 from .protocol import (
     INVALID_PARAMS,
@@ -129,6 +133,8 @@ class CoconutLanguageServer(object):
             "textDocument/rename": self.on_rename,
             "textDocument/codeAction": self.on_code_action,
             "textDocument/formatting": self.on_formatting,
+            "textDocument/rangeFormatting": self.on_range_formatting,
+            "textDocument/rangesFormatting": self.on_ranges_formatting,
             "coconut/compiled": self.on_compiled,
             "coconut/info": self.on_info,
         }
@@ -221,6 +227,7 @@ class CoconutLanguageServer(object):
                 "codeActionProvider": {"codeActionKinds": ["quickfix"]},
                 # (only advertised where it can work, so that format on save doesn't give an error every time)
                 "documentFormattingProvider": coconut_has_formatter(),
+                "documentRangeFormattingProvider": {"rangesSupport": True} if coconut_has_range_formatter() else False,
                 "workspace": {"workspaceFolders": {"supported": True, "changeNotifications": True}},
             },
             "serverInfo": {"name": "coconut-language-server", "version": __version__},
@@ -789,22 +796,34 @@ class CoconutLanguageServer(object):
 
     def on_formatting(self, params):
         """Format the whole document with Coconut's formatter (coconut --format)."""
+        return self.format_edits(params)
+
+    def on_range_formatting(self, params):
+        """Format the statements in a range of the document (e.g. VS Code's Format Selection)."""
+        return self.format_edits(params, [range_lines(params["range"])])
+
+    def on_ranges_formatting(self, params):
+        """Format the statements in several ranges of the document (e.g. the lines changed since the last save)."""
+        return self.format_edits(params, [range_lines(rng) for rng in params["ranges"]])
+
+    def format_edits(self, params, line_ranges=None):
+        """Format the document (or only the statements on line_ranges, (first, last) pairs of line numbers counting
+        from 1), and get the edits that do it."""
         doc = self.get_doc(params)
         with self.cond:
             text = doc.text
+        request = {"code": text, "path": doc.path}
+        if line_ranges is not None:
+            request["line_ranges"] = line_ranges
         try:
-            result = self.compiler.call("format", {"code": text, "path": doc.path}, timeout=FORMAT_TIMEOUT)
+            result = self.compiler.call("format", request, timeout=FORMAT_TIMEOUT)
         except CompileTimeout:
             raise ResponseError(REQUEST_FAILED, "Coconut: formatting took too long")
         if "error" in result:
             raise ResponseError(REQUEST_FAILED, "Coconut: can't format this file: " + result["error"])
         for warning in result.get("warnings", ()):
             log("formatting warning:", warning)
-        formatted = result["formatted"]
-        if formatted == text:
-            return []
-        lines = text.split("\n")
-        return [{"range": make_range(0, 0, len(lines) - 1, len(lines[-1])), "newText": formatted}]
+        return line_edits(text, result["formatted"])
 
     # ------------------------------------------------------------------ custom requests
 
@@ -847,6 +866,41 @@ def apply_edit(text, rng, new_text):
 
     start, end = offset(rng["start"]), offset(rng["end"])
     return text[:start] + new_text + text[end:]
+
+
+def range_lines(rng):
+    """The (first, last) line numbers (counting from 1) of the lines an LSP range is on (not counting the line a range
+    that ends at the start of a line ends on, as when whole lines are selected)."""
+    first, last = rng["start"]["line"], rng["end"]["line"]
+    if last > first and rng["end"]["character"] == 0:
+        last -= 1
+    return [first + 1, max(first, last) + 1]
+
+
+def line_units(text):
+    """Split text into its lines, each with the newline at its end (if it has one)."""
+    return re.findall(r"[^\n]*\n|[^\n]+\Z", text)
+
+
+def line_edits(old, new):
+    """Get the LSP edits that turn old text into new, replacing only the lines that change (so that editors leave
+    the cursor, bookmarks, and folded regions in the rest as they are)."""
+    if old == new:
+        return []
+    old_lines, new_lines = line_units(old), line_units(new)
+
+    def position(i):
+        if i < len(old_lines) or not old_lines or old_lines[-1].endswith("\n"):
+            return i, 0
+        # (the end of a last line without a newline at its end)
+        return i - 1, len(old_lines[-1])
+
+    edits = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False).get_opcodes():
+        if tag != "equal":
+            (start_line, start_col), (end_line, end_col) = position(i1), position(i2)
+            edits.append({"range": make_range(start_line, start_col, end_line, end_col), "newText": "".join(new_lines[j1:j2])})
+    return edits
 
 
 def utf16_to_index(line, char):

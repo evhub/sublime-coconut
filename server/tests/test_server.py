@@ -47,6 +47,15 @@ def formatter_has_line_length():
     return True
 
 
+def formatter_has_line_ranges():
+    """Whether Coconut's formatter can format just the statements on some lines."""
+    try:
+        from coconut.formatter import mark_line_ranges  # NOQA
+    except ImportError:
+        return False
+    return True
+
+
 LONG_LINE = "result = some_function(argument_number_one, argument_number_two, argument_number_three, x)\n"
 LONG_LINE_SPLIT = "result = some_function(\n    argument_number_one, argument_number_two, argument_number_three, x\n)\n"
 
@@ -87,12 +96,29 @@ def td(uri):
     return {"uri": uri}
 
 
+def rng(start_line, start_col, end_line, end_col):
+    return {"start": {"line": start_line, "character": start_col}, "end": {"line": end_line, "character": end_col}}
+
+
+def apply_edits(text, edits):
+    """Apply LSP text edits (which don't overlap) to text."""
+    lines = text.split("\n")
+
+    def offset(pos):
+        return sum(len(line) + 1 for line in lines[:pos["line"]]) + pos["character"]
+
+    for edit in sorted(edits, key=lambda edit: offset(edit["range"]["start"]), reverse=True):
+        text = text[:offset(edit["range"]["start"])] + edit["newText"] + text[offset(edit["range"]["end"]):]
+    return text
+
+
 def test_capabilities(client):
     caps = client.init_result["capabilities"]
     for cap in ("hoverProvider", "completionProvider", "definitionProvider", "referencesProvider",
                 "documentSymbolProvider", "workspaceSymbolProvider", "renameProvider", "signatureHelpProvider"):
         assert caps[cap]
     assert caps["documentFormattingProvider"] == has_formatter
+    assert bool(caps["documentRangeFormattingProvider"]) == formatter_has_line_ranges()
 
 
 def test_syntax_error_diagnostic(client, project):
@@ -395,7 +421,10 @@ def test_formatting(client, project):
     options = {"tabSize": 4, "insertSpaces": True}
     uri = client.open(os.path.join(project, "unformatted.coco"), UNFORMATTED)
     edits = client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120)
-    assert edits == [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 5, "character": 0}}, "newText": FORMATTED}]
+    assert apply_edits(UNFORMATTED, edits) == FORMATTED
+    # only the lines that change are replaced (not "class A:" on line 1)
+    assert all(edit["range"]["start"]["character"] == edit["range"]["end"]["character"] == 0 for edit in edits)
+    assert not any(edit["range"]["start"]["line"] <= 1 < edit["range"]["end"]["line"] for edit in edits)
     # formatted code doesn't change
     uri = client.open(os.path.join(project, "formatted.coco"), FORMATTED)
     assert client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120) == []
@@ -420,6 +449,35 @@ def test_formatting_line_length(client, project):
     uri = client.open(os.path.join(sub_project, "long_line.coco"), LONG_LINE)
     edits = client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120)
     assert [edit["newText"] for edit in edits] == [LONG_LINE_SPLIT]
+
+
+RANGE_UNFORMATTED = "x=1\ndef f( x ):\n  y=x+1\n\n\n  return y\nz = [1,2]  \n"
+
+
+@pytest.mark.skipif(not formatter_has_line_ranges(), reason="needs a version of Coconut whose formatter can format a selection")
+def test_range_formatting(client, project):
+    assert client.init_result["capabilities"]["documentRangeFormattingProvider"] == {"rangesSupport": True}
+    options = {"tabSize": 4, "insertSpaces": True}
+    uri = client.open(os.path.join(project, "range.coco"), RANGE_UNFORMATTED)
+
+    def range_format(*ranges):
+        if len(ranges) == 1:
+            params = {"textDocument": td(uri), "range": ranges[0], "options": options}
+            edits = client.request("textDocument/rangeFormatting", params, timeout=120)
+        else:
+            params = {"textDocument": td(uri), "ranges": list(ranges), "options": options}
+            edits = client.request("textDocument/rangesFormatting", params, timeout=120)
+        return apply_edits(RANGE_UNFORMATTED, edits)
+
+    # only the statements in the range are formatted, keeping their block's indentation, and the rest (even its
+    #  blank lines and trailing whitespace) is left exactly as it is
+    assert range_format(rng(2, 3, 2, 5)) == "x=1\ndef f( x ):\n  y = x + 1\n\n\n  return y\nz = [1,2]  \n"
+    # (selecting whole lines ends the range at the start of the next line, which isn't formatted)
+    assert range_format(rng(0, 0, 2, 0)) == "x = 1\n\n\ndef f(x):\n  y=x+1\n\n\n  return y\nz = [1,2]  \n"
+    assert range_format(rng(2, 0, 3, 0), rng(6, 0, 6, 3)) == "x=1\ndef f( x ):\n  y = x + 1\n\n\n  return y\n\n\nz = [1, 2]\n"
+    # a range with no statements in it changes nothing
+    params = {"textDocument": td(uri), "range": rng(3, 0, 4, 0), "options": options}
+    assert client.request("textDocument/rangeFormatting", params, timeout=120) == []
 
 
 def test_rename_refused_when_file_has_errors(client, project):

@@ -307,9 +307,28 @@ def coconut_has_formatter():
     return any(os.path.isfile(os.path.join(loc, "formatter.py")) for loc in (spec and spec.submodule_search_locations) or ())
 
 
-def format_document(code, path=None):
+def coconut_has_range_formatter():
+    """Whether the installed Coconut's formatter can format just some lines (format_code's line_ranges), worked out
+    without importing Coconut (which only the worker does)."""
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("coconut")
+    except (ImportError, ValueError):
+        return False
+    for loc in (spec and spec.submodule_search_locations) or ():
+        try:
+            with open(os.path.join(loc, "formatter.py"), encoding="utf-8") as formatter_file:
+                if "def mark_line_ranges(" in formatter_file.read():
+                    return True
+        except (OSError, UnicodeDecodeError):
+            pass
+    return False
+
+
+def format_document(code, path=None, line_ranges=None):
     """Format code with Coconut's formatter (splitting lines as long as the line-length in the project configuration
-    of the file at path, if any, in versions of Coconut that support it); returns {"formatted": str, "warnings": [str]}
+    of the file at path, if any, in versions of Coconut that support it), or only the statements on line_ranges
+    ((first, last) pairs of line numbers, counting from 1) if given; returns {"formatted": str, "warnings": [str]}
     or {"error": message}."""
     try:
         from coconut.formatter import format_code
@@ -323,6 +342,11 @@ def format_document(code, path=None):
         configured_line_length = None
     config_warnings = []
     kwargs = {}
+    if line_ranges is not None:
+        import inspect
+        if "line_ranges" not in inspect.signature(format_code).parameters:
+            return {"error": "this version of Coconut can't format part of a file (upgrade Coconut to format a selection)"}
+        kwargs["line_ranges"] = [tuple(line_range) for line_range in line_ranges]
     if path and configured_line_length is not None:
         try:
             line_length = configured_line_length(path)

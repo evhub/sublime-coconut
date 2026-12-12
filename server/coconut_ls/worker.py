@@ -37,7 +37,7 @@ def worker_main():
             elif method == "info":
                 response["result"] = coconut_info()
             elif method == "format":
-                response["result"] = format_document(params.get("code", ""), params.get("path"))
+                response["result"] = format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"))
             elif method == "warm_up":
                 compile_coconut("x = 1 |> (+)$(1)\n", params.get("settings"))
                 response["result"] = True
@@ -160,7 +160,7 @@ class InProcessCompiler(object):
         if method == "info":
             return coconut_info()
         if method == "format":
-            return format_document(params.get("code", ""), params.get("path"))
+            return format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"))
         if method == "warm_up":
             return True
         raise RuntimeError("unknown method " + repr(method))
