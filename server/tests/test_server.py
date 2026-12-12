@@ -134,6 +134,14 @@ def test_syntax_error_diagnostic(client, project):
     assert [d for d in client.diagnostics(uri, version=2) if d["severity"] == 1] == []
 
 
+def test_reexports_not_unused(client, project):
+    # imports like 'from os import path as path' are explicit re-exports (PEP 484), as are imports of names in __all__
+    text = "from os import path as path\nimport sys as sys\nfrom os import sep\n__all__ = ['sep']\nimport json\n"
+    uri = client.open(os.path.join(project, "reexports.coco"), text)
+    unused = [d["message"] for d in client.diagnostics(uri) if "unused" in d["message"]]
+    assert unused and all("json" in m for m in unused), unused
+
+
 def test_lint_diagnostics(client, project):
     text = "import sys\ndef f(x) = x + undefined_name\ndef g():\n    unused_local = 3\n    return 1\n"
     uri = client.open(os.path.join(project, "lint.coco"), text)

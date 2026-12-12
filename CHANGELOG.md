@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Linting: imports like `from .models import User as User` (and `import x as x`), which mark the name as re-exported (PEP 484), no longer get an unused import hint, as in Coconut's `coconut --lsp`.
 - Type checking: Pyright and mypy errors about partials of `map`, `filter`, `starmap`, and `scan`, and partials with lambdas in them, show them as `partial` (as in Coconut's `coconut --lsp`, whose `typecheck_messages.py` the bundled server's is a copy of).
 
 ## 2.7.0
