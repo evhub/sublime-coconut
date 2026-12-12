@@ -272,8 +272,18 @@ def compile_coconut(code, settings=None):
             _collected_warnings = None
 
     seen = set()
+    exported = None
     for warning in warnings:
         diag = _err_to_diagnostic(warning, source_lines, SEVERITY_WARNING)
+        unused = re.search(r"found unused import '([\w.]+)'", diag["message"])
+        if unused:
+            # older versions of Coconut also report explicit re-exports as unused
+            line = diag["range"]["start"]["line"]
+            name = unused.group(1).split(".")[-1]
+            if exported is None:
+                exported = _all_names(compiled)
+            if name in exported or (0 <= line < len(source_lines) and _is_reexport(name, source_lines[line])):
+                continue
         key = (diag["message"], diag["range"]["start"]["line"])
         if key not in seen:
             seen.add(key)
@@ -417,6 +427,38 @@ def _map_line_ref(doc, compiled_lineno):
     return "line " + str(src + 1) if src is not None else "line " + str(compiled_lineno) + " of the compiled code"
 
 
+def _is_reexport(name, src_line):
+    """Whether src_line imports name as an explicit re-export, like 'from a import b as b' (PEP 484)."""
+    return re.search(r"(?<![\w.])" + re.escape(name) + r"\s+as\s+" + re.escape(name) + r"\b", src_line) is not None
+
+
+def _all_names(compiled):
+    """The names listed in the module-level __all__ of the compiled code, which count as used."""
+    names = set()
+    if compiled is None:
+        return names
+    import ast
+    import warnings
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(compiled)
+    except SyntaxError:
+        return names
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            targets, value = stmt.targets, stmt.value
+        elif isinstance(stmt, (ast.AugAssign, ast.AnnAssign)):
+            targets, value = [stmt.target], stmt.value
+        else:
+            continue
+        if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets) and isinstance(value, (ast.List, ast.Tuple)):
+            for elt in value.elts:
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                    names.add(elt.value)
+    return names
+
+
 def lint_compiled(source, compiled):
     """Run pyflakes (if available) over the compiled Python and map its messages back to source."""
     try:
@@ -460,8 +502,7 @@ def lint_compiled(source, compiled):
         if name and not word_occurrences(src_line, name):
             # name doesn't appear in the source line: compiler-generated, so don't report it
             continue
-        if kind == "UnusedImport" and name and re.search(r"(?<![\w.])" + re.escape(name) + r"\s+as\s+" + re.escape(name) + r"\b", src_line):
-            # imports like 'from a import b as b' are explicit re-exports (PEP 484), as the compiler also knows
+        if kind == "UnusedImport" and name and _is_reexport(name, src_line):
             continue
         if kind == "RedefinedWhileUnused" and (
             re.search(r"\b(addpattern|match|case)\b", src_line)
