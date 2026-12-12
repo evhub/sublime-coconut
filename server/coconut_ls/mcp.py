@@ -282,7 +282,7 @@ class McpServer(object):
         from .compiler import format_document
         path, code = self._source(args)
         if code is not None:
-            result = format_document(code)
+            result = format_document(code, path)
             if "error" in result:
                 raise ToolError(result["error"])
             notes = ["(warning: " + warning + ")" for warning in result["warnings"]]

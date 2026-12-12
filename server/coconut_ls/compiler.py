@@ -307,27 +307,43 @@ def coconut_has_formatter():
     return any(os.path.isfile(os.path.join(loc, "formatter.py")) for loc in (spec and spec.submodule_search_locations) or ())
 
 
-def format_document(code):
-    """Format code with Coconut's formatter; returns {"formatted": str, "warnings": [str]} or {"error": message}."""
+def format_document(code, path=None):
+    """Format code with Coconut's formatter (splitting lines as long as the line-length in the project configuration
+    of the file at path, if any, in versions of Coconut that support it); returns {"formatted": str, "warnings": [str]}
+    or {"error": message}."""
     try:
         from coconut.formatter import format_code
         from coconut.exceptions import CoconutException
         from coconut.terminal import logger
     except ImportError:
         return {"error": "this version of Coconut doesn't have a formatter (upgrade Coconut to format Coconut code)"}
+    try:
+        from coconut.formatter import configured_line_length
+    except ImportError:
+        configured_line_length = None
+    config_warnings = []
+    kwargs = {}
+    if path and configured_line_length is not None:
+        try:
+            line_length = configured_line_length(path)
+        except CoconutException as err:
+            config_warnings.append("ignoring invalid project configuration: " + str(err).split("\n", 1)[0])
+        else:
+            if line_length is not None:
+                kwargs["line_length"] = line_length
     with _coconut_lock:
         # (the formatter collects the warnings from the compiles it does itself, which the hook
         #  from _install_warning_hook would take instead, so it's removed while formatting)
         hook = logger.__dict__.pop("warn_err", None)
         try:
             with logger.collect_warnings() as warnings:
-                formatted = format_code(code)
+                formatted = format_code(code, **kwargs)
         except CoconutException as err:
             return {"error": str(err).split("\n", 1)[0]}
         finally:
             if hook is not None:
                 logger.warn_err = hook
-    return {"formatted": formatted, "warnings": [str(warning).split("\n", 1)[0] for warning in warnings]}
+    return {"formatted": formatted, "warnings": config_warnings + [str(warning).split("\n", 1)[0] for warning in warnings]}
 
 
 # -----------------------------------------------------------------------------------------------------------------------
