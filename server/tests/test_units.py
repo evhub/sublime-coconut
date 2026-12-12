@@ -129,7 +129,7 @@ def test_works_without_jedi(monkeypatch):
     assert analyzer.signature_help(0, 5) is None
 
 
-def test_no_infer_variance_for_mypy():
+def test_use_mypy_types_for_mypy():
     """MyPy doesn't support infer_variance, so it's left out of compiled TypeVars when type checking with MyPy."""
     from coconut_ls.compiler import _setup_accepts
     if not _setup_accepts("infer_variance"):
@@ -138,6 +138,7 @@ def test_no_infer_variance_for_mypy():
     assert "infer_variance" in compile_coconut(code, {"target": "3.11"})["compiled"]
     assert "infer_variance" not in compile_coconut(code, {"target": "3.11", "mypy": True})["compiled"]
     assert "infer_variance" not in compile_coconut(code, {"target": "3.11", "no_infer_variance": True})["compiled"]
+    assert "infer_variance" not in compile_coconut(code, {"target": "3.11", "use_mypy_types": True})["compiled"]
 
 
 TYPECHECK_MESSAGES = [

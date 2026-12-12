@@ -103,14 +103,19 @@ def _setup_accepts(param):
 def _setup(settings):
     global _current_setup
     from coconut.api import setup
-    # MyPy doesn't support the infer_variance in the TypeVars that newer Coconut versions compile type
-    #  parameters to below Python 3.12, so leave it out when type checking with MyPy (as coconut --lsp does)
-    infer_variance = not (settings.get("mypy") or settings.get("no_infer_variance"))
-    key = (str(settings.get("target") or "sys"), bool(settings.get("strict")), infer_variance)
+    # when type checking with MyPy, compile types in a form MyPy can check (as coconut --lsp does): e.g. MyPy
+    #  doesn't support the infer_variance in the TypeVars that newer Coconut versions compile type parameters
+    #  to below Python 3.12 (Coconut's use_mypy_types setup option, which was called infer_variance=False
+    #  before; no_infer_variance is the old name of the use_mypy_types setting)
+    use_mypy_types = bool(settings.get("mypy") or settings.get("use_mypy_types") or settings.get("no_infer_variance"))
+    key = (str(settings.get("target") or "sys"), bool(settings.get("strict")), use_mypy_types)
     if key != _current_setup:
         kwargs = dict(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, no_wrap=True, minify=False)
-        if not infer_variance and _setup_accepts("infer_variance"):
-            kwargs["infer_variance"] = False
+        if use_mypy_types:
+            if _setup_accepts("use_mypy_types"):
+                kwargs["use_mypy_types"] = True
+            elif _setup_accepts("infer_variance"):
+                kwargs["infer_variance"] = False
         setup(**kwargs)
         _current_setup = key
 

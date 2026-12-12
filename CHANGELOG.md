@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Type checking with mypy: with versions of Coconut where `--no-infer-variance` is called `--use-mypy-types` (and `coconut.api.setup` takes `use_mypy_types=True` in place of `infer_variance=False`), the bundled language server uses the new option, so Coconut doesn't warn that the old one is deprecated. The server's `no_infer_variance` setting is now called `use_mypy_types`, and the old name still works.
+
 ## 2.7.1
 
 - Linting: imports like `from .models import User as User` (and `import x as x`), which mark the name as re-exported (PEP 484), no longer get an unused import hint, as in Coconut's `coconut --lsp`. Neither do imports of names listed in `__all__` with released versions of Coconut, whose own unused import warnings included them.
