@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Type checking: Pyright and mypy errors about partials of `map`, `filter`, `starmap`, and `scan`, and partials with lambdas in them, show them as `partial` (as in Coconut's `coconut --lsp`, whose `typecheck_messages.py` the bundled server's is a copy of).
+
 ## 2.7.0
 
 - Highlight Coconut's new `matches` operator (`x matches <pattern>`, a `True`/`False` pattern test with the precedence of `in`), and complete it as a keyword in the bundled language server.
