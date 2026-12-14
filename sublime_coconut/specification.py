@@ -220,7 +220,7 @@ syntax['repository'].update({
                 r'help|(py_)?hex|id|(py_)?input|isinstance|issubclass|iter|len|locals|'
                 r'(py_)?min|next|(py_)?oct|ord|pow|(py_)?print|(py_)?repr|round|setattr|sorted|sum|(py_)?max|'
                 r'reduce|takewhile|dropwhile|tee|makedata|consume|py_raw_input|py_xrange|'
-                r'addpattern|recursive_generator|memoize|fmap|_namedtuple_of|collectby|'
+                r'addpattern|recursive_generator|recursive|memoize|fmap|_namedtuple_of|collectby|'
                 r'(py_)?breakpoint|override|ident|call|safe_call|all_equal|mapreduce|prepattern|datamaker|reveal_type|reveal_locals'
                 r')\b'
             )

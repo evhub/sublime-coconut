@@ -148,6 +148,7 @@ TYPECHECK_MESSAGES = [
         'Type "(. + int)" is not assignable to declared type "int"\n  "(. + int)" is not assignable to "int"',
     ),
     ('"_coconut_left_section[_coconut_lt_func, list[int]]"', '"(list[int] < .)"'),
+    ('"_coconut_op_U3c_U2b_U3e" is not defined', '"(<+>)" is not defined'),
     ('Type "(_coconut_obj: Unknown) -> Unknown"', 'Type "(obj: Unknown) -> Unknown"'),
     ('"_coconut_itemgetter_0" and "_coconut_itemgetter_neg_1"', '"(.[0])" and "(.[-1])"'),
     ('Type "_coconut_mul_func" and "_coconut.operator._coconut_minus_func"', 'Type "(*)" and "(-)"'),
