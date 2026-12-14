@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Type checking with mypy: with versions of Coconut where `--no-infer-variance` is called `--use-mypy-types` (and `coconut.api.setup` takes `use_mypy_types=True` in place of `infer_variance=False`), the bundled language server uses the new option, so Coconut doesn't warn that the old one is deprecated. The server's `no_infer_variance` setting is now called `use_mypy_types`, and the old name still works.
+- Highlight Coconut's new `recursive` built-in (a decorator that makes Coconut check, when it compiles a function, that every recursive call in it is a tail call it turns into a loop).
+- Type checking: Pyright and mypy errors that mention a custom operator's function show it as the operator, e.g. `(<+>)` rather than `_coconut_op_U3c_U2b_U3e` (as in Coconut's `coconut --lsp`).
 
 ## 2.7.1
 
