@@ -50,6 +50,7 @@ EXTRA_KEYS = {
     "`case` Functions": ["case def"],
     "`addpattern` Functions": ["addpattern def"],
     "`copyclosure` Functions": ["copyclosure", "copyclosure def"],
+    "`recursive` Functions": ["recursive", "recursive def"],
     "Explicit Generators": ["yield def"],
     "Code Passthrough": ["\\("],
     "Lazy Lists": ["(|", "|)"],
