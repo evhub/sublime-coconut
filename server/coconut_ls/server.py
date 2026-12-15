@@ -88,6 +88,7 @@ class CoconutLanguageServer(object):
         self.docs = {}
         self.cond = threading.Condition()
         self.settings = dict(DEFAULT_SETTINGS)
+        self.python = None
         self.roots = []
         self.initialized = False
         self.shutting_down = False
@@ -262,6 +263,13 @@ class CoconutLanguageServer(object):
                 pass
         changed = new != self.settings
         self.settings = new
+        # (the interpreter or environment whose packages the code uses, if not found automatically; it isn't a
+        #  compiler setting, so it's kept separately, and it can't be set by a project's configuration)
+        if "python" in flat and (isinstance(flat["python"], str) or flat["python"] is None):
+            python = flat["python"] or None
+            if python != self.python:
+                self.python = python
+                changed = True
         return changed
 
     def on_did_change_configuration(self, params):
@@ -493,7 +501,7 @@ class CoconutLanguageServer(object):
             diagnostics = []
             for checker, run in checkers:
                 try:
-                    diagnostics += run(doc.path, source, compiled, self.overlay, self.roots)
+                    diagnostics += run(doc.path, source, compiled, self.overlay, self.roots, python=self.python)
                 except Exception:
                     log(checker, "failed:", traceback.format_exc())
             with self.cond:
@@ -549,7 +557,7 @@ class CoconutLanguageServer(object):
             doc.compiled_event.wait(FIRST_COMPILE_WAIT)
         with self.cond:
             text, good = doc.text, doc.good
-        return Analyzer(doc.path, text, good, self.roots, self.overlay)
+        return Analyzer(doc.path, text, good, self.roots, self.overlay, python=self.python)
 
     def position(self, params):
         """The request's position as (line, code point index)."""
@@ -849,7 +857,7 @@ class CoconutLanguageServer(object):
         info = dict(self.info or {})
         info["jedi"] = jedi_available()
         info["server_version"] = __version__
-        info["settings"] = self.settings
+        info["settings"] = dict(self.settings, python=self.python)
         return info
 
 

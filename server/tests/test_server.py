@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from lsp_client import LspClient, LspError
+from lsp_client import LspClient, LspError, make_venv, without_virtual_env
 
 MAIN = textwrap.dedent('''\
     import os
@@ -334,6 +334,27 @@ def test_cross_module_intelligence(client, project):
     result = client.request("textDocument/definition", {"textDocument": td(uri), "position": {"line": 3, "character": 2}})
     assert result and result[0]["uri"].endswith("helpers.coco")
     assert result[0]["range"]["start"] == {"line": 0, "character": 4}
+
+
+@pytest.mark.parametrize("where", [".venv", "setting"])
+def test_project_environment(tmp_path, where):
+    # the server analyzes code with the packages in the project's environment, even if it isn't the
+    #  environment the server runs in (as when Coconut is installed as a tool with uv or pipx)
+    project = tmp_path / "proj"
+    project.mkdir()
+    make_venv(project / ("envs/coconut-project" if where == "setting" else ".venv"), {
+        "venvonlypkg": "def venv_only_function(x: int) -> str:\n    return str(x)\n",
+    })
+    init_options = {"python": "envs/coconut-project"} if where == "setting" else None
+    client = LspClient(str(project), init_options=init_options, env=without_virtual_env())
+    try:
+        text = "import venvonlypkg\nvenvonlypkg.venv_\n"
+        uri = client.open(str(project / "use.coco"), text)
+        client.diagnostics(uri)
+        result = client.request("textDocument/completion", {"textDocument": td(uri), "position": {"line": 1, "character": 17}})
+        assert "venv_only_function" in [i["label"] for i in result["items"]]
+    finally:
+        client.close()
 
 
 @pytest.mark.parametrize("setting", [True, "auto"])

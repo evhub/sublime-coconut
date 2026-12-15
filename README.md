@@ -149,7 +149,7 @@ python3 server/coconut_language_server.py docs "|>"
 
 ### Other editors
 
-Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the language server: run `python3 /path/to/sublime-coconut/server/coconut_language_server.py` (LSP over stdio) for files with the `coconut` language ID. Initialization options (also accepted through `workspace/didChangeConfiguration`): `target`, `strict`, `lint`, `pyright` (`true`, `false`, or `"auto"`), `mypy`, `compileTimeout`. The server also answers `coconut/compiled` (`{textDocument: {uri}}` → the compiled Python) and `coconut/info` requests.
+Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the language server: run `python3 /path/to/sublime-coconut/server/coconut_language_server.py` (LSP over stdio) for files with the `coconut` language ID. Initialization options (also accepted through `workspace/didChangeConfiguration`): `target`, `strict`, `lint`, `pyright` (`true`, `false`, or `"auto"`), `mypy`, `compileTimeout`, and `python`. The server analyzes code using the packages in your project's environment even if Coconut is installed somewhere else (e.g. as a tool, with `uv tool install coconut` or `pipx`): the one that `python` names (an interpreter or environment directory, relative to the workspace folder), or else the activated virtual environment (`VIRTUAL_ENV`), or else the nearest `.venv` or `venv` in the file's directory or one of its parents. It finds the packages from the directories they're in, without running anything there, except that mypy runs the environment's interpreter. The server also answers `coconut/compiled` (`{textDocument: {uri}}` → the compiled Python) and `coconut/info` requests.
 
 ## Which language server runs
 

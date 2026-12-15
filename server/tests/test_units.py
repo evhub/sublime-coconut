@@ -115,6 +115,37 @@ def test_format_without_formatter(monkeypatch):
     assert "doesn't have a formatter" in format_document("x=1\n")["error"]
 
 
+def test_find_environment(tmp_path, monkeypatch):
+    import sys
+    from lsp_client import make_venv
+    from coconut_ls.environment import find_environment, site_packages
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    project = tmp_path / "proj"
+    site_dir = make_venv(project / ".venv", {"venvpkg": "x = 1\n"})
+    (project / "src" / "editable").mkdir(parents=True)
+    # (like an editable install's .pth file, plus lines that aren't directories to add)
+    with open(os.path.join(site_dir, "_proj.pth"), "w", encoding="utf-8") as f:
+        f.write("# comment\nimport sys\n" + str(project / "src") + "\nmissing_dir\n")
+    nested = project / "pkg" / "sub"
+    nested.mkdir(parents=True)
+    doc = str(nested / "mod.coco")
+    # the nearest .venv in the file's directory or a parent directory
+    assert find_environment(doc, [str(project)]) == str(project / ".venv")
+    assert site_packages(str(project / ".venv")) == [site_dir, str(project / "src")]
+    # the python setting, as an interpreter or an environment directory, relative to the workspace folder
+    other = tmp_path / "elsewhere"
+    make_venv(other, {})
+    python = os.path.join(str(other), "Scripts", "python.exe") if os.name == "nt" else os.path.join(str(other), "bin", "python")
+    assert find_environment(doc, [str(project)], python) == str(other)
+    assert find_environment(doc, [str(project)], os.path.join("..", "elsewhere")) == str(other)
+    # then the activated virtual environment
+    monkeypatch.setenv("VIRTUAL_ENV", str(other))
+    assert find_environment(doc, [str(project)]) == str(other)
+    # but not the language server's own environment
+    monkeypatch.setenv("VIRTUAL_ENV", sys.prefix)
+    assert find_environment(doc, [str(project)]) is None
+
+
 def test_works_without_jedi(monkeypatch):
     from coconut_ls import intel
     monkeypatch.setattr(intel, "jedi", None)
