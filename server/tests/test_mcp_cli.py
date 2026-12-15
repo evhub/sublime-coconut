@@ -183,9 +183,9 @@ def test_mcp_unknown(mcp):
     assert err
 
 
-def run_cli(*args):
+def run_cli(*args, **kwargs):
     proc = subprocess.run([sys.executable, SERVER] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          universal_newlines=True, timeout=240)
+                          universal_newlines=True, timeout=240, env=kwargs.get("env"))
     return proc.returncode, proc.stdout, proc.stderr
 
 
@@ -255,6 +255,18 @@ def test_cli_check_mypy(tmp_path):
     path.write_text("def f(x: int) -> str = x\n")
     code, out, err = run_cli("check", str(path), "--mypy")
     assert code == 1 and ":1:24: error: Incompatible return value type" in out, out + err
+
+
+@pytest.mark.parametrize("checker", ["pyright", "mypy"])
+def test_cli_check_project_environment(tmp_path, checker):
+    from lsp_client import make_venv, without_virtual_env
+    pytest.importorskip(checker)
+    make_venv(tmp_path / ".venv", {"venvonlypkg": "def f() -> int:\n    return 1\n"})
+    path = tmp_path / "use.coco"
+    path.write_text("import venvonlypkg\nx: str = venvonlypkg.f()\n")
+    code, out, err = run_cli("check", str(path), "--" + checker, env=without_virtual_env())
+    # (without the project's environment, the import couldn't be resolved, so the type of f() would be unknown)
+    assert code == 1 and ":2:10: error:" in out and "could not be resolved" not in out and "Cannot find" not in out, out + err
 
 
 @pytest.mark.parametrize("checker", ["pyright", "mypy"])

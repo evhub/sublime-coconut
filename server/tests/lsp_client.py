@@ -140,3 +140,26 @@ class LspError(Exception):
     def __init__(self, error):
         super(LspError, self).__init__(error.get("message"))
         self.error = error
+
+
+def make_venv(directory, packages):
+    """Make a virtual environment (with no pip) with the given packages, as {name: __init__.py source}, installed
+    (typed, so that the type checkers use their types); returns its site-packages directory."""
+    import glob
+    import venv
+    venv.create(str(directory), with_pip=False, symlinks=os.name != "nt")
+    site_dir, = glob.glob(os.path.join(str(directory), "lib", "*", "site-packages")) or glob.glob(os.path.join(str(directory), "Lib", "site-packages"))
+    for name, source in packages.items():
+        os.mkdir(os.path.join(site_dir, name))
+        with open(os.path.join(site_dir, name, "__init__.py"), "w", encoding="utf-8") as f:
+            f.write(source)
+        with open(os.path.join(site_dir, name, "py.typed"), "w", encoding="utf-8"):
+            pass
+    return site_dir
+
+
+def without_virtual_env():
+    """The environment variables for a process that isn't in an activated virtual environment."""
+    env = dict(os.environ)
+    env.pop("VIRTUAL_ENV", None)
+    return env
