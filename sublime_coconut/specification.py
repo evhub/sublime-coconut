@@ -49,7 +49,7 @@ syntax['keyEquivalent'] = '^~O'
 syntax['firstLineMatch'] = r'^#!/.*\bcoconut[\d.-]*\b'
 
 # Folding marks for the TextEditor
-syntax['foldingStartMarker'] = (r'^\s*((async|match|addpattern|yield|copyclosure|case)\s+)*(def|class|(?<!\\)data)\s+([.\w>]+)\s*(\((.*)\))?\s*:'
+syntax['foldingStartMarker'] = (r'^\s*((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|class|(?<!\\)data)\s+([.\w>]+)\s*(\((.*)\))?\s*:'
                                 r'|\{\s*$|\(\s*$|\[\s*$|^\s*"""(?=.)(?!.*""")')
 syntax['foldingStopMarker'] = r'^\s*$|^\s*\}|^\s*\]|^\s*\)|^\s*"""\s*$'
 
@@ -128,7 +128,7 @@ syntax['patterns'].update({
         0x0120:
         {
             'name' : 'meta.function.{SCOPE}',
-            'begin': r'^\s*((?:(?:async|match|addpattern|yield|copyclosure|case)\s+)*)(def)\s+(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\()',
+            'begin': r'^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\()',
             'beginCaptures':
             {
                 1: {'name': 'storage.modifier.coroutine.{SCOPE}'},
@@ -172,7 +172,7 @@ syntax['patterns'].update({
         0x0180:
         {
             'name' : 'storage.type.function.{SCOPE}',
-            'match': r'\b((async|match|addpattern|yield|copyclosure|case)\s+)*(def|lambda|λ)(?!\w)'
+            'match': r'\b((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|lambda|λ)(?!\w)'
         },
 
 
@@ -220,7 +220,7 @@ syntax['repository'].update({
                 r'help|(py_)?hex|id|(py_)?input|isinstance|issubclass|iter|len|locals|'
                 r'(py_)?min|next|(py_)?oct|ord|pow|(py_)?print|(py_)?repr|round|setattr|sorted|sum|(py_)?max|'
                 r'reduce|takewhile|dropwhile|tee|makedata|consume|py_raw_input|py_xrange|'
-                r'addpattern|recursive_generator|recursive|memoize|fmap|_namedtuple_of|collectby|'
+                r'addpattern|recursive_generator|memoize|fmap|_namedtuple_of|collectby|'
                 r'(py_)?breakpoint|override|ident|call|safe_call|all_equal|mapreduce|prepattern|datamaker|reveal_type|reveal_locals'
                 r')\b'
             )

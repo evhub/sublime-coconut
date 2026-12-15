@@ -43,14 +43,17 @@ def compiled_regexes(grammar, key):
             continue
 
 
-def highlighted_as_word(grammar, word):
-    """Whether some named rule matches exactly this word on its own (as in ' word ')."""
-    text = " " + word + " "
+def highlighted_as_word(grammar, word, after=""):
+    """Whether some named rule, other than ones that match any name (like the rule for parameters), matches this
+    word on its own (as in ' word '), or, given after, this word followed by after (as in ' word def f(x): pass')."""
+    text = " " + word + " " + after
     for rule, regex in compiled_regexes(grammar, "match"):
         if "name" not in rule and "captures" not in rule:
             continue
+        if regex.search(" not_a_coconut_name "):
+            continue
         for m in regex.finditer(text):
-            if m.group(0).strip() == word:
+            if m.group(0).strip() == word or after and m.group(0).split()[:1] == [word]:
                 return True
     return False
 
@@ -68,7 +71,11 @@ def test_builtins_highlighted(grammar):
 
 
 def test_keywords_highlighted(grammar):
-    missing = [name for name in constants.reserved_vars if not highlighted_as_word(grammar, name)]
+    # (keywords like copyclosure and recursive only go before def, so they're only highlighted there)
+    missing = [
+        name for name in constants.reserved_vars
+        if not highlighted_as_word(grammar, name) and not highlighted_as_word(grammar, name, after="def f(x): pass")
+    ]
     assert missing == [], "Coconut keywords that sublime_coconut/specification.py doesn't highlight: " + repr(missing)
 
 

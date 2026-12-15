@@ -478,7 +478,7 @@ class Analyzer(object):
                 if re.match(r"^\s*(case|type)\s*\(", following):
                     shown.append(following.rstrip())
         else:
-            pattern = re.compile(r"^\s*(?:(?:async|match|addpattern|case|copyclosure|yield)\s+)*def\s+" + re.escape(name) + r"\b")
+            pattern = re.compile(r"^\s*(?:(?:async|match|addpattern|case|copyclosure|recursive|yield)\s+)*def\s+" + re.escape(name) + r"\b")
             shown = [l.rstrip() for l in lines if pattern.match(l)]
         if not shown:
             return None
@@ -541,7 +541,7 @@ class Analyzer(object):
                     item["documentation"] = {"kind": "markdown", "value": docs.format_entry(entry, include_example=False, max_chars=600)}
                 items.append(item)
         if "." not in expr and not import_m:
-            for kw in docs.COCONUT_KEYWORDS + ("match def", "case def", "addpattern def", "copyclosure def"):
+            for kw in docs.COCONUT_KEYWORDS + ("match def", "case def", "addpattern def", "copyclosure def", "recursive def"):
                 if kw.startswith(prefix) and kw not in seen:
                     seen.add(kw)
                     item = {"label": kw, "kind": KIND_KEYWORD, "sortText": "b" + kw}
