@@ -44,6 +44,12 @@ COCONUT_TEST_PYTHON=$(which python) xvfb-run -a npm run test:vscode   # after np
 
 Add an end-to-end test in `server/tests/test_server.py` for every LSP feature change. `server/tests/test_grammar.py` checks that the grammar highlights every built-in, keyword, and string prefix of the installed Coconut, so when Coconut adds one, the CI job against `coconut-develop` fails until `sublime_coconut/specification.py` (or `common.py`) highlights it too; for other new syntax, check the highlighting by hand. After Coconut's `DOCS.md` changes, run `python scripts/generate_docs.py` to update the hover docs. `snippets.json` is compiled by `test_units.py`, so every snippet must compile without warnings or deprecations. Check UX changes in a real VS Code too: the integration tests run headless under `xvfb-run`, and ImageMagick's `import -window root` can screenshot the Xvfb display.
 
+The tests run against whatever Coconut is importable, from old releases to `coconut-develop`, and newer versions of Coconut add warnings (such as unused-import warnings for re-exports) and notes. So assert on error-severity diagnostics only (`severity == 1`), and skip tests of features that only newer versions have unless those features are importable (e.g. `pytest.importorskip("coconut.typecheck_messages")`).
+
+When type checking is on, the bundled server (like `coconut --pyright`/`--mypy`) links the stubs of the Coconut it uses into `$COCONUT_HOME/.coconut_stubs` (`COCONUT_HOME` defaults to `~`). Running these tests at the same time as a type-checked Coconut run from another checkout makes them break each other, so give each its own `COCONUT_HOME`.
+
+The default branch is `master`; base pull requests on it.
+
 ## Releasing
 
 Bump `version` in `package.json` and add a `CHANGELOG.md` entry. When that reaches `master`, the Release workflow (`.github/workflows/release.yml`) creates the `vX.Y.Z` tag (pushing the tag yourself works too), builds the `.vsix`, creates a GitHub release, and publishes to the VS Code Marketplace and Open VSX using the `VSCE_PAT` and `OVSX_PAT` repository secrets. Each publishing step is skipped with a warning if its secret is missing; re-run the workflow after adding it, and already-published steps are skipped. Package Control picks up the tag for Sublime Text. `make publish` does the same publishing locally.
