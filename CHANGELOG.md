@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.0
 
 - Language server: hovering over the `case` of a match expression's case, now written `case <pattern> = <result>`, shows the docs for match expressions rather than for `case` blocks (as in Coconut's `coconut --lsp`), and the hover docs are updated from Coconut's documentation.
 - Highlight Coconut's new `derive_data_methods` built-in, a class decorator for `data` types that derives the comparison and sequence methods their body leaves out from the ones it defines.
