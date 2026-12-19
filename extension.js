@@ -12,6 +12,7 @@ const cp = require("child_process");
 const vscode = require("vscode");
 const { LanguageClient, TransportKind, State } = require("vscode-languageclient/node");
 const cells = require("./cells");
+const installation = require("./installation");
 
 const COMPILED_SCHEME = "coconut-compiled";
 const DOCS_URL = "https://coconut.readthedocs.io/en/latest/DOCS.html";
@@ -142,7 +143,9 @@ async function startClient() {
         }
     });
     // register handlers before starting, so that notifications sent during startup aren't dropped
-    newClient.onNotification("coconut/status", (status) => onStatus(status));
+    newClient.onNotification("coconut/status", (status) => {
+        onStatus(status).catch((err) => log("Error handling the server's status: " + err));
+    });
     newClient.onNotification("coconut/compiled", (params) => {
         compiledViews.fire(compiledUriFor(vscode.Uri.parse(params.uri)));
     });
@@ -208,6 +211,7 @@ function restartClient() {
     return queueClientChange(async () => {
         await stopClient();
         lastStatus = null;
+        statusCount++;
         await startClient();
     });
 }
@@ -215,20 +219,34 @@ function restartClient() {
 // ---------------------------------------------------------------------------------------------
 // status bar
 
-function onStatus(status) {
+// the number of coconut/status notifications received, so that one still being processed can tell it's out of date
+let statusCount = 0;
+
+async function onStatus(status) {
+    const count = ++statusCount;
+    if (!status.coconut_version && !installation.hasInstallationFields(status) && status.python_executable) {
+        // an older server, which doesn't say whether Coconut isn't installed or failed to load: ask its interpreter
+        const info = await checkCoconutInstallation(status.python_executable);
+        if (count !== statusCount) {
+            return;
+        }
+        if (info !== null) {
+            status = installation.withInstallation(status, info);
+        }
+    }
     lastStatus = status;
     updateStatusItem();
     if (!status.coconut_version && !onStatus.warned) {
         onStatus.warned = true;
-        const install = "Install Coconut";
+        const action = installation.installAction(status);
+        const select = "Select Interpreter";
         vscode.window.showWarningMessage(
-            "Coconut isn't installed for " + status.python_executable
-            + ". Install it to get errors, hover, completions, and go to definition for Coconut files.",
-            install, "Select Interpreter",
+            installation.coconutWarning(status),
+            ...(action ? [action.label, select] : [select]),
         ).then((choice) => {
-            if (choice === install) {
+            if (action && choice === action.label) {
                 vscode.commands.executeCommand("coconut.installCoconut");
-            } else if (choice === "Select Interpreter") {
+            } else if (choice === select) {
                 vscode.commands.executeCommand("python.setInterpreter");
             }
         });
@@ -252,10 +270,13 @@ function updateStatusItem(extra) {
         statusItem.text = "$(error) Coconut";
         statusItem.tooltip = "The Coconut language server couldn't start with " + extra.python + ". Click to choose an interpreter.";
         statusItem.command = "python.setInterpreter";
-    } else if (lastStatus && !lastStatus.coconut_version) {
-        statusItem.text = "$(warning) Coconut not installed";
-        statusItem.tooltip = "Coconut isn't installed for " + lastStatus.python_executable + ". Click to install it.";
-        statusItem.command = "coconut.installCoconut";
+    } else if (lastStatus && !lastStatus.coconut_version && !lastStatus.server_name) {
+        // (a server_name means the status was made up from the serverInfo of a server that doesn't send one)
+        const problem = installation.coconutProblem(lastStatus);
+        const action = installation.installAction(lastStatus);
+        statusItem.text = "$(warning) " + problem.title;
+        statusItem.tooltip = problem.message + "\n\n" + (action ? "Click to " + action.verb + " it." : "Click to choose another interpreter.");
+        statusItem.command = action ? "coconut.installCoconut" : "python.setInterpreter";
     } else if (lastStatus && lastStatus.server_name) {
         statusItem.text = "$(check) Coconut" + (lastStatus.coconut_version ? " " + lastStatus.coconut_version : "");
         statusItem.tooltip = "Language server: " + lastStatus.server_name + " (" + lastStatus.python_executable + ")\n\nClick to show the compiled Python";
@@ -739,25 +760,66 @@ function updateHasCells() {
     vscode.commands.executeCommand("setContext", "coconut.hasCells", has);
 }
 
+// what the bundled server's 'info' command says about the Coconut installed for python (which works whichever server
+// is running, and with servers that don't say where Coconut is installed), or null if that can't be found out
+function checkCoconutInstallation(python) {
+    return new Promise((resolve) => {
+        const options = { timeout: 60000, env: Object.assign({}, process.env, { PYTHONIOENCODING: "utf-8" }) };
+        // (it exits with 1 if Coconut fails to load, but still prints its JSON)
+        cp.execFile(python, [bundledEntryPoint(), "info"], options, (err, stdout, stderr) => {
+            const info = installation.parseInfoOutput(stdout);
+            if (info === null) {
+                log("Couldn't check the Coconut installation for " + python + ": " + (err || "") + "\n" + stdout + stderr);
+            }
+            resolve(info);
+        });
+    });
+}
+
 async function installCoconut() {
     const python = await getPython(activeResource());
+    let info = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: "Checking the Coconut installation for " + python },
+        () => checkCoconutInstallation(python),
+    );
+    if (info === null && installation.hasInstallationFields(lastStatus)) {
+        info = lastStatus;
+    }
+    const pipArgs = installation.pipInstallArgs(info);
+    if (pipArgs === null) {
+        const select = "Select Interpreter";
+        vscode.window.showWarningMessage(
+            "Coconut for " + python + " is imported from " + info.coconut_location
+            + ", which wasn't installed with pip, so installing Coconut with pip wouldn't change it.",
+            select,
+        ).then((choice) => {
+            if (choice === select) {
+                vscode.commands.executeCommand("python.setInterpreter");
+            }
+        });
+        return;
+    }
+    const action = installation.installAction(info);
     const task = new vscode.Task(
         { type: "process", task: "install-coconut" },
         vscode.TaskScope.Workspace,
-        "Install Coconut",
+        action.label + " for " + python,
         "coconut",
-        new vscode.ProcessExecution(python, ["-m", "pip", "install", "--upgrade", "coconut"]),
+        new vscode.ProcessExecution(python, ["-m", "pip", ...pipArgs]),
     );
+    log("Running: " + [python, "-m", "pip", ...pipArgs].join(" "));
     const execution = await vscode.tasks.executeTask(task);
     const disposable = vscode.tasks.onDidEndTaskProcess((event) => {
         if (event.execution === execution) {
             disposable.dispose();
             if (event.exitCode === 0) {
                 onStatus.warned = false;
-                vscode.window.showInformationMessage("Coconut installed; restarting the language server.");
+                vscode.window.showInformationMessage(action.what + " is installed for " + python + "; restarting the language server.");
                 restartClient();
             } else {
-                vscode.window.showErrorMessage("Installing Coconut failed (see the terminal for details).");
+                vscode.window.showErrorMessage(
+                    "Couldn't " + action.verb + " " + action.what + " for " + python + " (see the terminal for details).",
+                );
             }
         }
     });

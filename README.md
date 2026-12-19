@@ -31,7 +31,7 @@ Install the [Coconut extension](https://marketplace.visualstudio.com/items?itemN
 pip install coconut
 ```
 
-The language server runs with the interpreter selected in the [Python extension](https://marketplace.visualstudio.com/items?itemName=ms-python.python) (or `python3`/`python` if it isn't installed); if Coconut isn't installed there, the extension offers to install it. To use a different interpreter, set `coconut.languageServer.pythonPath`. Code intelligence ([jedi](https://github.com/davidhalter/jedi)) and linting ([pyflakes](https://github.com/PyCQA/pyflakes)) come bundled; versions installed in your environment take precedence.
+The language server runs with the interpreter selected in the [Python extension](https://marketplace.visualstudio.com/items?itemName=ms-python.python) (or `python3`/`python` if it isn't installed); if Coconut isn't installed there, or is installed but fails to load, the extension says so (with the error) and offers to install or upgrade it. To use a different interpreter, set `coconut.languageServer.pythonPath`. Code intelligence ([jedi](https://github.com/davidhalter/jedi)) and linting ([pyflakes](https://github.com/PyCQA/pyflakes)) come bundled; versions installed in your environment take precedence.
 
 **Commands** (Command Palette → "Coconut"):
 
@@ -45,7 +45,7 @@ The language server runs with the interpreter selected in the [Python extension]
 | Coconut: Run Cells Above, Run Cell and Below | Runs every cell above the current one, or the current one and every cell below it |
 | Coconut: Run Selection/Line in Coconut Interpreter (`Shift+Enter`) | Runs the selection, or the top-level statement at the cursor (then moves to the next statement) |
 | Coconut: Open Coconut Interpreter | Opens the Coconut interpreter that code is run in |
-| Coconut: Install/Upgrade Coconut in the Selected Interpreter | |
+| Coconut: Install/Upgrade Coconut in the Selected Interpreter | Runs pip with that interpreter, keeping the kind of Coconut installed there: `coconut-develop` is upgraded as `coconut-develop` (not replaced with the `coconut` release), and an editable install is reinstalled from its source directory |
 | Coconut: Restart Language Server | |
 
 **Settings:**

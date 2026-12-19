@@ -12,10 +12,10 @@ SERVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 class LspClient(object):
 
-    def __init__(self, root, init_options=None, cwd=None, env=None):
+    def __init__(self, root, init_options=None, cwd=None, env=None, python=None):
         self.proc = subprocess.Popen(
             # these tests are for the bundled server, even where 'coconut --lsp' is installed
-            [sys.executable, SERVER, "--server", "bundled"],
+            [python or sys.executable, SERVER, "--server", "bundled"],
             cwd=cwd,
             env=env,
             stdin=subprocess.PIPE,
@@ -156,6 +156,39 @@ def make_venv(directory, packages):
         with open(os.path.join(site_dir, name, "py.typed"), "w", encoding="utf-8"):
             pass
     return site_dir
+
+
+def venv_python(directory):
+    """The Python interpreter of the virtual environment in directory."""
+    return os.path.join(str(directory), "Scripts", "python.exe") if os.name == "nt" else os.path.join(str(directory), "bin", "python")
+
+
+def make_coconut_venv(directory, coconut_init=None, distribution=None, direct_url=None, pth=None):
+    """Make a virtual environment (see make_venv) with a coconut package whose __init__.py is coconut_init (unless
+    that's None), installed as the given distribution (unless that's None, as if it weren't installed with pip; with
+    direct_url as its PEP 610 direct_url.json, if given), with a .pth file putting the directory pth on sys.path (as
+    some editable installs do), and return (its Python, an environment to run that in). The environment drops
+    PYTHONPATH, so that the Coconut these tests run with can't be imported."""
+    site_dir = make_venv(directory, {} if coconut_init is None else {"coconut": coconut_init})
+    if pth is not None:
+        with open(os.path.join(site_dir, "__editable__.coconut_test.pth"), "w", encoding="utf-8") as f:
+            f.write(str(pth) + "\n")
+    if distribution is not None:
+        dist_info = os.path.join(site_dir, distribution.replace("-", "_") + "-9.9.9.dist-info")
+        os.mkdir(dist_info)
+        with open(os.path.join(dist_info, "METADATA"), "w", encoding="utf-8") as f:
+            f.write("Metadata-Version: 2.1\nName: " + distribution + "\nVersion: 9.9.9\n")
+        if direct_url is not None:
+            with open(os.path.join(dist_info, "direct_url.json"), "w", encoding="utf-8") as f:
+                json.dump(direct_url, f)
+    env = without_virtual_env()
+    env.pop("PYTHONPATH", None)
+    return venv_python(directory), env
+
+
+# what the broken Coconut in the environments these tests make says when it's imported
+BROKEN_COCONUT_ERROR = "This version of Coconut requires cPyparsing version >= 9"
+BROKEN_COCONUT = "raise ImportError(" + repr(BROKEN_COCONUT_ERROR) + ")\n"
 
 
 def without_virtual_env():

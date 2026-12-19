@@ -254,13 +254,16 @@ def main(argv=None):
         from .mcp import serve_mcp
         return serve_mcp()
     if command == "info":
-        from .compiler import coconut_info
+        from .compiler import coconut_info, coconut_unavailable_message
         from .intel import jedi_available
         info = coconut_info()
         info["jedi"] = jedi_available()
         info["server_version"] = __version__
         print(json.dumps(info, indent=2))
-        return 0 if info.get("coconut_version") else 1
+        if not info.get("coconut_version"):
+            print(coconut_unavailable_message(info), file=sys.stderr)
+            return 1
+        return 0
     if command == "docs":
         return docs_command(args)
     if command == "format":
@@ -291,8 +294,9 @@ def main(argv=None):
         return 2
 
 
-def coconut_lsp_main(require_full=True):
-    """Coconut's own language server entry point ('coconut --lsp'), or None if unavailable.
+def coconut_lsp_main(require_full=True, errors=None):
+    """Coconut's own language server entry point ('coconut --lsp'), or None if unavailable (then appending the
+    exception that made it unavailable to errors, if given).
 
     With require_full, only the full-featured server merged into Coconut (coconut-develop 3.2.0.post0.dev20
     and later) counts: the earlier pygls-based 'coconut --lsp' does less than the bundled server. It also has to
@@ -303,9 +307,30 @@ def coconut_lsp_main(require_full=True):
             import coconut.lsp.mcp  # noqa: F401 (only exists in the full-featured server)
             from coconut.util import python_module_argv  # noqa: F401 (only exists in versions that launch safely)
         from coconut.lsp.server import main as coconut_lsp
-    except Exception:  # not installed, too old a Coconut, or (for older Coconut versions) a missing dependency
+    except Exception as err:  # not installed, too old a Coconut, or (for older Coconut versions) a missing dependency
+        if errors is not None:
+            errors.append(err)
         return None
     return coconut_lsp
+
+
+# what importing the parts of Coconut that coconut_lsp_main needs fails with when the installed Coconut doesn't have them
+_NOT_IN_OLDER_COCONUT = ("coconut.lsp", "coconut.lsp.mcp", "coconut.lsp.server", "coconut.util")
+
+
+def coconut_lsp_unavailable(err):
+    """(why Coconut's own language server is unavailable, how to get it or None), given the exception that
+    importing it raised."""
+    from .compiler import coconut_install_command, coconut_install_info
+    info = dict(coconut_install_info(err), python_executable=sys.executable)
+    command = coconut_install_command(info, extras="lsp")
+    if not info["coconut_installed"]:
+        why = "Coconut isn't installed"
+    elif isinstance(err, ImportError) and getattr(err, "name", None) in _NOT_IN_OLDER_COCONUT:
+        why = "the installed Coconut has no coconut --lsp, or only the older one from before coconut-develop 3.2.0.post0.dev20"
+    else:
+        why = "Coconut is installed but importing its language server failed ({t}: {e})".format(t=type(err).__name__, e=err)
+    return why, command
 
 
 def serve(which="auto"):
@@ -313,21 +338,21 @@ def serve(which="auto"):
 
     The bundled server remains as a fallback for Coconut versions whose 'coconut --lsp' is missing or older."""
     if which in ("auto", "coconut"):
-        coconut_lsp = coconut_lsp_main(require_full=which == "auto")
+        errors = []
+        coconut_lsp = coconut_lsp_main(require_full=which == "auto", errors=errors)
         if coconut_lsp is not None:
             sys.stderr.write("using Coconut's language server (coconut --lsp)\n")
             coconut_lsp()
             return 0
+        why, command = coconut_lsp_unavailable(errors[0] if errors else None)
         if which == "coconut":
-            sys.stderr.write(
-                "coconut --lsp isn't available for {exe} (it needs a Coconut version with a language server: "
-                "{exe} -m pip install -U \"coconut[lsp]\")\n".format(exe=sys.executable)
-            )
+            sys.stderr.write("coconut --lsp isn't available for {exe}: {why}{fix}\n".format(
+                exe=sys.executable,
+                why=why,
+                fix="; to get it: " + command if command else "",
+            ))
             return 2
-        sys.stderr.write(
-            "using the bundled Coconut language server (the installed Coconut has no coconut --lsp, "
-            "or only the older one from before coconut-develop 3.2.0.post0.dev20)\n"
-        )
+        sys.stderr.write("using the bundled Coconut language server with {exe} ({why})\n".format(exe=sys.executable, why=why))
     from .server import serve_stdio
     return serve_stdio()
 
