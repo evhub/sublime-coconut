@@ -49,7 +49,7 @@
 	},
 	"onEnterRules": [
 		{
-			"beforeText": "^\\s*(?:(?:def|class|for|if|elif|else|while|try|with|finally|except|async|addpattern|case|data|match|.*where).*:|(?:(?:addpattern|match)\\s+)?def.*=)\\s*$",
+			"beforeText": "^\\s*(?:(?:def|class|for|if|elif|else|while|try|with|finally|except|async|addpattern|case|data|union|match|.*where).*:|(?:(?:addpattern|match)\\s+)?def.*=)\\s*$",
 			"action": { "indent": "indent" }
 		}
 	]

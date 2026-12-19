@@ -79,6 +79,84 @@ def test_keywords_highlighted(grammar):
     assert missing == [], "Coconut keywords that sublime_coconut/specification.py doesn't highlight: " + repr(missing)
 
 
+def class_keyword_spans(grammar, line):
+    """The spans of line that some rule highlights as storage.type.class (the scope of class, data, and union)."""
+    spans = set()
+    for key, captures_key in (("match", "captures"), ("begin", "beginCaptures")):
+        for rule, regex in compiled_regexes(grammar, key):
+            names = {int(group): capture.get("name", "") for group, capture in rule.get(captures_key, {}).items()}
+            if key == "match" and "name" in rule:
+                names[0] = rule["name"]
+            for m in regex.finditer(line + "\n"):
+                for group, name in names.items():
+                    if name.startswith("storage.type.class.") and m.group(group):
+                        spans.add(m.span(group))
+    return spans
+
+
+@pytest.mark.parametrize("line", [
+    "union Shape:",
+    "    union Polygon:",
+    "union Tree[T]:",
+    "union Shape[T] from Base:",
+    "union Shape from Base:",
+    "\tunion  Shape :",
+    ":union Shape:",
+])
+def test_union_statement_highlighted(grammar, line):
+    start = line.index("union")
+    assert (start, start + len("union")) in class_keyword_spans(grammar, line), line
+
+
+@pytest.mark.parametrize("line", [
+    # union is a soft keyword, so it's a name anywhere but at the start of a union statement
+    "union = {1} | {2}",
+    "x = xs.union(ys)",
+    "xs.union(ys)",
+    "union(a, b)",
+    "union[0]",
+    "union.x = 1",
+    "\\union = 1",
+    "print(union)",
+    "def union(a, b) = a | b",
+    "class union:",
+    # (an expression on a line of its own, e.g. in brackets that span lines)
+    "union in xs",
+    "union  in xs",
+    "union not in xs",
+    "union is None",
+    "union if cond else other",
+    "    union for union in unions",
+    "    union async for union in unions",
+    "    union as u,",
+    "union matches [_]",
+])
+def test_union_name_not_highlighted(grammar, line):
+    spans = class_keyword_spans(grammar, line)
+    for m in re.finditer(r"union", line):
+        assert m.span() not in spans, line
+
+
+def test_union_body_highlighted(grammar):
+    # the with: block of a union is highlighted like any other with
+    line = "    with:"
+    start = line.index("with")
+    with_scopes = [
+        rule["name"] for rule, regex in compiled_regexes(grammar, "match")
+        if "name" in rule and any(m.span() == (start, start + len("with")) for m in regex.finditer(line + "\n"))
+    ]
+    assert any(name.startswith("keyword.control.") for name in with_scopes), with_scopes
+    assert class_keyword_spans(grammar, line) == set()
+    # (a class variant of a union, class Name, has nothing after its name, so the class rule has to end at the end
+    #  of its line, rather than go on into the next one)
+    class_rule = next(rule for rule in grammar["patterns"] if rule.get("name", "").startswith("meta.class."))
+    name_rule = grammar["repository"]["class_entity_name"]
+    line = "    class Blob\n"
+    name_end = re.compile(name_rule["end"]).match(line, line.index("Blob") + len("Blob"))
+    assert name_end is not None and "\n" not in name_end.group(0)
+    assert re.compile(class_rule["end"]).match(line, name_end.end()) is not None
+
+
 @pytest.mark.parametrize("prefix", [
     "", "b", "u", "r", "rb", "BR", "f", "rf", "t", "Rt", "tr",
     # d-strings (dedented, triple-quoted only) combine with r, b, f, and t in any order

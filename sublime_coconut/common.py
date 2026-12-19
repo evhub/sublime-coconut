@@ -535,7 +535,8 @@ syntax = {
             [
                 {'include': '#entity_name_class'}
             ],
-            'end': r'(?!\w)\s*(\bfrom\b)?',
+            # (not past the end of the line, where a class variant of a union ends: class Name)
+            'end': r'(?!\w)[ \t\r\f\v]*(\bfrom\b)?',
             'endCaptures':
             {
                 1: {'name': 'storage.type.class.{SCOPE}'}

@@ -10,7 +10,7 @@
 		<key>decreaseIndentPattern</key>
 		<string>^\s*(elif|else|except|finally)\b.*:</string>
 		<key>increaseIndentPattern</key>
-		<string>^\s*(class|(\basync\s+)?(def|for|with)|elif|else|except|finally|if|try|while|case|match|data)\b.*:\s*$</string>
+		<string>^\s*(class|(\basync\s+)?(def|for|with)|elif|else|except|finally|if|try|while|case|match|data|union)\b.*:\s*$</string>
 		<key>disableIndentNextLinePattern</key>
 		<string></string>
 		<key>shellVariables</key>

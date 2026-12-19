@@ -36,7 +36,7 @@
 	<key>firstLineMatch</key>
 	<string>^#!/.*\bcoconut[\d.-]*\b</string>
 	<key>foldingStartMarker</key>
-	<string>^\s*((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|class|(?&lt;!\\)data)\s+([.\w&gt;]+)\s*(\((.*)\))?\s*:|\{\s*$|\(\s*$|\[\s*$|^\s*"""(?=.)(?!.*""")</string>
+	<string>^\s*((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|class|(?&lt;!\\)data)\s+([.\w&gt;]+)\s*(\((.*)\))?\s*:|^\s*:?union\s+[a-zA-Z_]\w*\s*(\[.*\])?\s*(\bfrom\b.*)?:|\{\s*$|\(\s*$|\[\s*$|^\s*"""(?=.)(?!.*""")</string>
 	<key>foldingStopMarker</key>
 	<string>^\s*$|^\s*\}|^\s*\]|^\s*\)|^\s*"""\s*$</string>
 	<key>keyEquivalent</key>
@@ -153,10 +153,15 @@
 		</dict>
 		<dict>
 			<key>begin</key>
-			<string>^\s*((?:(?:case|match)\s+)?(?:class|(?&lt;!\\)data))\s+(?=[a-zA-Z_]\w*(\s*[(\[])?)</string>
+			<string>^\s*(?:((?:(?:case|match)\s+)?(?:class|(?&lt;!\\)data))|:?(union)(?=\s+(?!(?:and|as|async|else|for|from|if|in|is|matches|not|or)\b)[a-zA-Z_]))\s+(?=[a-zA-Z_]\w*(\s*[(\[])?)</string>
 			<key>beginCaptures</key>
 			<dict>
 				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+				<key>2</key>
 				<dict>
 					<key>name</key>
 					<string>storage.type.class.coconut</string>
@@ -176,6 +181,12 @@
 			<string>meta.class.coconut</string>
 			<key>patterns</key>
 			<array>
+				<dict>
+					<key>match</key>
+					<string>\bfrom\b</string>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
 				<dict>
 					<key>include</key>
 					<string>#class_entity_name</string>
@@ -319,6 +330,18 @@
 			<string>\b(class|(?&lt;!\\)data)\b</string>
 			<key>name</key>
 			<string>storage.type.class.coconut</string>
+		</dict>
+		<dict>
+			<key>captures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+			</dict>
+			<key>match</key>
+			<string>^\s*:?(union)(?=\s+(?!(?:and|as|async|else|for|from|if|in|is|matches|not|or)\b)[a-zA-Z_])</string>
 		</dict>
 		<dict>
 			<key>include</key>
@@ -490,7 +513,7 @@
 			<key>contentName</key>
 			<string>entity.name.type.class.coconut</string>
 			<key>end</key>
-			<string>(?!\w)\s*(\bfrom\b)?</string>
+			<string>(?!\w)[ \t\r\f\v]*(\bfrom\b)?</string>
 			<key>endCaptures</key>
 			<dict>
 				<key>1</key>
