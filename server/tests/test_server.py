@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from lsp_client import LspClient, LspError, make_venv, without_virtual_env
+from lsp_client import LspClient, LspError, coconut_has_case_data, coconut_has_union, make_venv, without_virtual_env
 
 MAIN = textwrap.dedent('''\
     import os
@@ -247,6 +247,56 @@ def test_document_symbols(client, main_uri):
     assert [c["name"] for c in point["children"]] == ["norm"]
     fact = symbols[2]
     assert fact["range"]["start"]["line"] == 8 and fact["range"]["end"]["line"] == 9
+
+
+UNION = textwrap.dedent('''\
+    union Expr:
+        data Num(n: int)
+        union Op:
+            data Add(left: Expr, right: Expr)
+        class Hole
+        with:
+            def size(self) -> int = 1
+    x = Num(1)
+''')
+
+
+@pytest.mark.skipif(not coconut_has_union(), reason="needs a version of Coconut with union")
+def test_union_document_symbols(client, project):
+    uri = client.open(os.path.join(project, "union_symbols.coco"), UNION)
+    assert [d for d in client.diagnostics(uri) if d["severity"] == 1] == []
+    symbols = client.request("textDocument/documentSymbol", {"textDocument": td(uri)})
+    # (a union is shown with its variants, including those of the unions in it, and the methods of its with: block in it)
+    assert [s["name"] for s in symbols] == ["Expr", "x"]
+    expr = symbols[0]
+    assert expr["detail"] == "union"
+    assert expr["range"]["start"]["line"] == 0 and expr["range"]["end"]["line"] == 6
+    assert [c["name"] for c in expr["children"]] == ["Num", "Op", "Hole", "size"]
+    num, op, hole, size = expr["children"]
+    assert num["detail"] == "data" and op["detail"] == "union"
+    assert [c["name"] for c in op["children"]] == ["Add"]
+
+
+@pytest.mark.skipif(not coconut_has_case_data(), reason="needs a version of Coconut with case data")
+def test_case_data_document_symbols(client, project):
+    # case data, which union replaced, is shown as the union it is, with versions of Coconut from before union too
+    text = "case data Shape:\n    case Circle(r)\n    case Square(side)\n    def kind(self) = 1\nx = Circle(1)\n"
+    uri = client.open(os.path.join(project, "case_data_symbols.coco"), text)
+    assert [d for d in client.diagnostics(uri) if d["severity"] == 1] == []
+    symbols = client.request("textDocument/documentSymbol", {"textDocument": td(uri)})
+    assert [s["name"] for s in symbols] == ["Shape", "x"]
+    shape = symbols[0]
+    assert shape["detail"] == "union" and shape["selectionRange"]["start"] == pos(text, 0, "Shape")
+    assert [(c["name"], c["detail"]) for c in shape["children"]] == [("Circle", "data"), ("Square", "data"), ("kind", "")]
+
+
+def test_hover_union(client, project):
+    uri = client.open(os.path.join(project, "union_hover.coco"), UNION)
+    client.diagnostics(uri)
+    # (with versions of Coconut from before union, which can't compile this, the docs still come from the source)
+    for line, word in ((0, "union"), (2, "union"), (5, "with")):
+        result = client.request("textDocument/hover", {"textDocument": td(uri), "position": pos(UNION, line, word, 1)})
+        assert "sum type" in result["contents"]["value"] and "#union" in result["contents"]["value"], (line, result)
 
 
 def test_workspace_symbols(client, main_uri):
