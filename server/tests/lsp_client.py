@@ -163,3 +163,21 @@ def without_virtual_env():
     env = dict(os.environ)
     env.pop("VIRTUAL_ENV", None)
     return env
+
+
+def coconut_has_union():
+    """Whether the installed Coconut has union (which replaced case data)."""
+    try:
+        from coconut.constants import reserved_vars
+    except ImportError:
+        return False
+    return "union" in reserved_vars
+
+
+def coconut_has_case_data():
+    """Whether the installed Coconut has case data (from Coconut 3.3.0 until union replaced it, and deprecated since)."""
+    try:
+        from coconut import constants
+    except ImportError:
+        return False
+    return hasattr(constants, "union_base_prefix") or hasattr(constants, "case_data_base_prefix")

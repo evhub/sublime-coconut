@@ -11,7 +11,7 @@
 		<integer>1</integer>
 		<key>symbolTransformation</key>
 		<string>
-		s/(class|data)\s+([[:alpha:]_][[:alnum:]_]*.+?\)?)(\:|$)/$1/g;
+		s/(class|data|union)\s+([[:alpha:]_][[:alnum:]_]*.*?\)?)(\:|$)/$2/g;
 		s/(?:async\s+)?def\s+([[:alpha:]_][[:alnum:]_]*).*/$1\(…\))/g;
 		</string>
 	</dict>

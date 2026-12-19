@@ -50,8 +50,14 @@ syntax['firstLineMatch'] = r'^#!/.*\bcoconut[\d.-]*\b'
 
 # Folding marks for the TextEditor
 syntax['foldingStartMarker'] = (r'^\s*((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|class|(?<!\\)data)\s+([.\w>]+)\s*(\((.*)\))?\s*:'
+                                r'|^\s*:?union\s+[a-zA-Z_]\w*\s*(\[.*\])?\s*(\bfrom\b.*)?:'
                                 r'|\{\s*$|\(\s*$|\[\s*$|^\s*"""(?=.)(?!.*""")')
 syntax['foldingStopMarker'] = r'^\s*$|^\s*\}|^\s*\]|^\s*\)|^\s*"""\s*$'
+
+# union is a soft keyword: it's only a keyword at the start of a union statement (after the indentation, and before
+#  the union's name), so it's still a name in e.g. union = ..., xs.union(ys), union(a, b), and \union, and in an
+#  expression on a line of its own like union in xs (so it can't be followed by a keyword that can follow a name)
+union_keyword = r':?(union)(?=\s+(?!(?:and|as|async|else|for|from|if|in|is|matches|not|or)\b)[a-zA-Z_])'
 
 # Language ID
 syntax['uuid'] = '7da2bcb1-621d-43b0-a187-c42d158b22ed'
@@ -105,13 +111,19 @@ syntax['patterns'].update({
         0x0110:
         {
             'name' : 'meta.class.{SCOPE}',
-            'begin': r'^\s*((?:(?:case|match)\s+)?(?:class|(?<!\\)data))\s+(?=[a-zA-Z_]\w*(\s*[(\[])?)',
+            'begin': r'^\s*(?:((?:(?:case|match)\s+)?(?:class|(?<!\\)data))|' + union_keyword + r')\s+(?=[a-zA-Z_]\w*(\s*[(\[])?)',
             'beginCaptures':
             {
-                1: {'name': 'storage.type.class.{SCOPE}'}
+                1: {'name': 'storage.type.class.{SCOPE}'},
+                2: {'name': 'storage.type.class.{SCOPE}'}
             },
             'patterns':
             [
+                # (the from in data Name(fields) from Base: or union Name[T] from Base:)
+                {
+                    'name' : 'storage.type.class.{SCOPE}',
+                    'match': r'\bfrom\b'
+                },
                 {'include': '#class_entity_name'},
                 # {'include': '#class_inheritance'}
             ],
@@ -173,6 +185,17 @@ syntax['patterns'].update({
         {
             'name' : 'storage.type.function.{SCOPE}',
             'match': r'\b((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|lambda|λ)(?!\w)'
+        },
+
+        # (union where it starts a union statement, which the meta.class rule matches first; this is its rule as a
+        #  keyword on its own, like the one for class and data)
+        0x0191:
+        {
+            'match': r'^\s*' + union_keyword,
+            'captures':
+            {
+                1: {'name': 'storage.type.class.{SCOPE}'}
+            }
         },
 
 

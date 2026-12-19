@@ -79,7 +79,26 @@ def test_docs():
     assert docs.keyword_entry("match def f(x) = x", 0, 5) == "match def"
     assert docs.keyword_entry("data = 5", 0, 4) is None
     assert docs.keyword_entry("data Point(x, y)", 0, 4) == "data"
+    # (union is only a keyword at the start of a union statement, and a with: block with nothing to enter is a union's)
+    assert docs.keyword_entry("union Shape:", 0, 5) == "union"
+    assert docs.keyword_entry("    union Polygon:", 4, 9) == "union"
+    assert docs.keyword_entry("    with:  # shared", 4, 8) == "union"
+    assert docs.keyword_entry("    with open(f) as g:", 4, 8) != "union"
+    assert docs.keyword_entry("union = {1} | {2}", 0, 5) is None
+    assert docs.keyword_entry("xs.union(ys)", 3, 8) is None
+    assert docs.lookup("union")["url"].endswith("#union")
+    assert docs.lookup("case data")["url"].endswith("#case-data-deprecated")
     assert docs.search("pattern matching")
+
+
+def test_scan_union_symbols():
+    # (the index of files that aren't open finds unions and their variants)
+    from coconut_ls.symbols import KIND_CLASS, KIND_STRUCT, KIND_VARIABLE, find_definition_in_text, scan_symbols
+    text = "union Shape:\n    data Circle(r)\n    class Blob\nunion = 1\n"
+    assert [(name, kind, line) for name, kind, line, col, indent in scan_symbols(text)] == [
+        ("Shape", KIND_CLASS, 0), ("Circle", KIND_STRUCT, 1), ("Blob", KIND_CLASS, 2), ("union", KIND_VARIABLE, 3),
+    ]
+    assert find_definition_in_text(text, "Shape") == (0, 6)
 
 
 def test_uris():
@@ -198,16 +217,35 @@ TYPECHECK_MESSAGES = [
     ('"is_coconut_file" is not defined', '"is_coconut_file" is not defined'),
 ]
 
+# the messages about unions, which only versions of Coconut with union (which replaced case data) rewrite
+UNION_TYPECHECK_MESSAGES = [
+    (
+        'Argument of type "UnhandledUnionVariants[Square | Rect]" cannot be assigned to parameter "leftover" of type "ExhaustiveMatch" in function "match_must_handle_union"\n  "UnhandledUnionVariants[Square | Rect]" is not assignable to "ExhaustiveMatch"',
+        "not every union variant is handled (unhandled: Square | Rect)",
+    ),
+    (
+        'Argument 1 to "match_must_handle_union" has incompatible type "UnhandledUnionVariants[Leaf[int]]"; expected "ExhaustiveMatch"  [arg-type]',
+        "not every union variant is handled (unhandled: Leaf[int])  [arg-type]",
+    ),
+    (
+        'Argument 1 to "match_must_handle_union" has incompatible type\n"UnhandledUnionVariants[Add | Mul]"; expected "ExhaustiveMatch"',
+        "not every union variant is handled (unhandled: Add | Mul)",
+    ),
+    # (type checkers see a union as the Union of its variants, so accessing its static methods is explained)
+    (
+        'Cannot access attribute "unit" for class "UnionType"\n  Attribute "unit" is unknown',
+        'Cannot access attribute "unit" for class "UnionType" (type checkers see a union as the Union of its variants, so if this is one, access "unit" through one of its variants instead)\n  Attribute "unit" is unknown',
+    ),
+]
+
 
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
-    # (type checkers see a case data type as the Union of its cases, so accessing its static methods is explained)
-    assert clean_message('Cannot access attribute "unit" for class "UnionType"').endswith('access "unit" through one of its cases instead)')
 
 
 def test_unneeded_ignore_reports():
@@ -260,5 +298,7 @@ def test_typecheck_messages_match_coconut():
     # typecheck_messages.py is a copy of Coconut's coconut/typecheck_messages.py, so they should agree
     coconut_messages = pytest.importorskip("coconut.typecheck_messages")
     from coconut_ls.typecheck_messages import clean_message
-    for message, _ in TYPECHECK_MESSAGES:
+    from lsp_client import coconut_has_union
+    # (versions of Coconut from before union don't know about it)
+    for message, _ in TYPECHECK_MESSAGES + (UNION_TYPECHECK_MESSAGES if coconut_has_union() else []):
         assert clean_message(message) == coconut_messages.clean_message(message), message

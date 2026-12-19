@@ -282,6 +282,39 @@ def test_cli_check_internals(tmp_path, checker):
     assert code == 1 and ":1:" in out and "(. + int)" in out and "_coconut" not in out, out + err
 
 
+UNION_AREA = textwrap.dedent('''\
+    union Shape:
+        data Circle(r: float)
+        data Rect(w: float, h: float)
+        with:
+            @staticmethod
+            def unit() = Circle(1.0)
+
+    case def area:
+        type(shape: Shape) -> float
+        case(Circle(r)) = 3.14 * r**2
+
+    unit = Shape.unit()
+''')
+
+
+@pytest.mark.parametrize("checker", ["pyright", "mypy"])
+def test_cli_check_union(tmp_path, checker):
+    # a match that doesn't handle every variant of a union, and getting a static method of a union itself (which
+    #  type checkers see as the Union of its variants), are explained in terms of the union
+    from lsp_client import coconut_has_union
+    pytest.importorskip(checker)
+    if not coconut_has_union():
+        pytest.skip("needs a version of Coconut with union")
+    path = tmp_path / "shapes.coco"
+    path.write_text(UNION_AREA)
+    code, out, err = run_cli("check", str(path), "--" + checker)
+    assert code == 1, out + err
+    assert ":8:1: error: not every union variant is handled (unhandled: Rect)" in out, out + err
+    assert ":12:" in out and 'access "unit" through one of its variants instead' in out, out + err
+    assert "_coconut" not in out and "Unhandled" not in out, out + err
+
+
 def _initialize_server_info(*args):
     """Start the entry script with args, send initialize, and return (serverInfo, stderr)."""
     proc = subprocess.Popen([sys.executable, SERVER] + list(args), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
