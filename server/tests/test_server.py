@@ -299,6 +299,19 @@ def test_hover_union(client, project):
         assert "sum type" in result["contents"]["value"] and "#union" in result["contents"]["value"], (line, result)
 
 
+
+def test_hover_match_expression_case(client, project):
+    text = 'def sign(n) = match n:\n    case 0 = "zero"\n    case _ = "nonzero"\nmatch [1]:\n    case [x]:\n        pass\n'
+    uri = client.open(os.path.join(project, "match_expr_hover.coco"), text)
+    client.diagnostics(uri)
+    # the case of a match expression ('case <pattern> = <result>') shows the docs for match expressions, and a match
+    #  statement's case its own (with any version of Coconut, since the docs come from the source)
+    for line in (1, 2):
+        result = client.request("textDocument/hover", {"textDocument": td(uri), "position": pos(text, line, "case", 1)})
+        assert "#match-expressions" in result["contents"]["value"], (line, result)
+    result = client.request("textDocument/hover", {"textDocument": td(uri), "position": pos(text, 4, "case", 1)})
+    assert "#match-expressions" not in result["contents"]["value"] and "DOCS.html#case" in result["contents"]["value"], result
+
 def test_workspace_symbols(client, main_uri):
     result = client.request("workspace/symbol", {"query": "trip"})
     assert [r["name"] for r in result] == ["triple"]
