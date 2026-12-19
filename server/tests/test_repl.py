@@ -32,7 +32,34 @@ def test_missing_coconut(tmp_path):
     (tmp_path / "coconut.py").write_text("raise ImportError('no coconut here')\n")
     proc = subprocess.run([sys.executable, REPL, ready, "--interact"], capture_output=True, text=True, timeout=60, env=env, cwd=str(tmp_path))
     assert proc.returncode == 1
-    assert "error" in json.loads(open(ready).read())
+    # (something named coconut is there, but importing it fails)
+    error = json.loads(open(ready).read())["error"]
+    assert error.startswith("Coconut is installed for " + sys.executable + " (from "), error
+    assert error.endswith(" but failed to load (ImportError: no coconut here)"), error
+    assert error in proc.stderr
+
+
+def test_coconut_not_installed(tmp_path):
+    from lsp_client import make_coconut_venv
+    python, env = make_coconut_venv(tmp_path / "venv")
+    ready = str(tmp_path / "ready.json")
+    proc = subprocess.run([python, REPL, ready, "--interact"], capture_output=True, text=True, timeout=60, env=env, cwd=str(tmp_path))
+    assert proc.returncode == 1
+    error = json.loads(open(ready).read())["error"]
+    assert error == "Coconut isn't installed for {exe}; install it with: {exe} -m pip install --upgrade coconut".format(exe=python)
+
+
+def test_coconut_develop_fails_to_load(tmp_path):
+    from lsp_client import BROKEN_COCONUT, BROKEN_COCONUT_ERROR, make_coconut_venv
+    python, env = make_coconut_venv(tmp_path / "venv", coconut_init=BROKEN_COCONUT, distribution="coconut-develop")
+    ready = str(tmp_path / "ready.json")
+    proc = subprocess.run([python, REPL, ready, "--interact"], capture_output=True, text=True, timeout=60, env=env, cwd=str(tmp_path))
+    assert proc.returncode == 1
+    error = json.loads(open(ready).read())["error"]
+    assert error == (
+        "Coconut is installed for {exe} (coconut-develop) but failed to load (ImportError: {err}); "
+        "to upgrade it: {exe} -m pip install --upgrade coconut-develop"
+    ).format(exe=python, err=BROKEN_COCONUT_ERROR)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs a pseudo-terminal")

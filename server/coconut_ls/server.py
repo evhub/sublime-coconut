@@ -10,8 +10,8 @@ import traceback
 
 from . import __version__, docs
 from .compiler import (
-    DEFAULT_SETTINGS, SEVERITY_ERROR, coconut_has_formatter, coconut_has_range_formatter, first_error_line, make_range,
-    repair_source,
+    DEFAULT_SETTINGS, SEVERITY_ERROR, coconut_has_formatter, coconut_has_range_formatter, coconut_install_info,
+    first_error_line, make_range, repair_source,
 )
 from .intel import Analyzer, jedi_available
 from .protocol import (
@@ -352,7 +352,13 @@ class CoconutLanguageServer(object):
         try:
             self.info = self.compiler.call("info", timeout=60)
         except Exception as err:
-            self.info = {"coconut_version": None, "coconut_error": str(err), "python_executable": sys.executable}
+            # (the worker runs with this interpreter, so where Coconut is installed is the same here)
+            self.info = dict(
+                coconut_install_info(),
+                coconut_version=None,
+                coconut_error="{t}: {e}".format(t=type(err).__name__, e=err),
+                python_executable=sys.executable,
+            )
         # clients may only listen for notifications once initialization is complete
         self.initialized_event.wait(30)
         self.send_status()

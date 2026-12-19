@@ -6,7 +6,10 @@ import textwrap
 
 import pytest
 
-from lsp_client import LspClient, LspError, coconut_has_case_data, coconut_has_union, make_venv, without_virtual_env
+from lsp_client import (
+    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_has_case_data, coconut_has_union, make_coconut_venv, make_venv,
+    without_virtual_env,
+)
 
 MAIN = textwrap.dedent('''\
     import os
@@ -621,3 +624,65 @@ def test_workspace_modules_never_run(tmp_path):
     finally:
         client.close()
     assert not ran_file.exists(), ran_file.read_text()
+
+
+def coconut_problem(tmp_path, **venv_options):
+    """The coconut/status, and the message shown when a document is opened, from a server run in a virtual
+    environment made by make_coconut_venv."""
+    python, env = make_coconut_venv(tmp_path / "venv", **venv_options)
+    client = LspClient(str(tmp_path), python=python, env=env)
+    try:
+        status = client.wait_notification("coconut/status")
+        client.open(str(tmp_path / "main.coco"), "x = 1\n")
+        message = client.wait_notification("window/showMessage")["message"]
+    finally:
+        client.close()
+    assert status["python_executable"] == python
+    return python, status, message
+
+
+def test_coconut_not_installed(tmp_path):
+    python, status, message = coconut_problem(tmp_path)
+    assert status["coconut_version"] is None and status["coconut_installed"] is False, status
+    assert status["coconut_distribution"] is None and status["coconut_editable"] is None
+    assert message == "Coconut isn't installed for {exe}; install it with: {exe} -m pip install --upgrade coconut".format(exe=python)
+
+
+def test_coconut_develop_fails_to_load(tmp_path):
+    """coconut-develop that's installed but fails to load (e.g. with too old a cPyparsing) isn't reported as not
+    installed, and the fix isn't installing coconut, which would replace it with the latest release."""
+    python, status, message = coconut_problem(tmp_path, coconut_init=BROKEN_COCONUT, distribution="coconut-develop")
+    assert status["coconut_version"] is None and status["coconut_installed"] is True, status
+    assert status["coconut_error"] == "ImportError: " + BROKEN_COCONUT_ERROR
+    assert status["coconut_distribution"] == "coconut-develop" and status["coconut_editable"] is None
+    assert message == (
+        "Coconut is installed for {exe} (coconut-develop) but failed to load (ImportError: {err}); "
+        "to upgrade it: {exe} -m pip install --upgrade coconut-develop"
+    ).format(exe=python, err=BROKEN_COCONUT_ERROR)
+
+
+def test_coconut_editable_install_fails_to_load(tmp_path):
+    """An editable install that fails to load is reinstalled from its source directory, not replaced from PyPI."""
+    from coconut_ls.uris import path_to_uri
+    checkout = tmp_path / "checkout"
+    (checkout / "coconut").mkdir(parents=True)
+    (checkout / "coconut" / "__init__.py").write_text(BROKEN_COCONUT)
+    python, status, message = coconut_problem(
+        tmp_path,
+        distribution="coconut-develop",
+        direct_url={"url": path_to_uri(str(checkout)), "dir_info": {"editable": True}},
+        pth=checkout,
+    )
+    assert status["coconut_installed"] is True and status["coconut_distribution"] == "coconut-develop", status
+    assert os.path.samefile(status["coconut_editable"], str(checkout))
+    assert message == (
+        "Coconut is installed for {exe} (an editable install of coconut-develop from {src}) but failed to load (ImportError: {err}); "
+        "to reinstall it: {exe} -m pip install -e {src}"
+    ).format(exe=python, src=status["coconut_editable"], err=BROKEN_COCONUT_ERROR)
+
+
+def test_coconut_not_installed_with_pip_fails_to_load(tmp_path):
+    python, status, message = coconut_problem(tmp_path, coconut_init=BROKEN_COCONUT)
+    assert status["coconut_installed"] is True and status["coconut_distribution"] is None, status
+    assert message.startswith("Coconut is installed for {exe} (from ".format(exe=python)), message
+    assert message.endswith(" but failed to load (ImportError: {err})".format(err=BROKEN_COCONUT_ERROR)), message

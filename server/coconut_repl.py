@@ -31,6 +31,17 @@ def write_ready_file(path, info):
     os.rename(temp, path)
 
 
+def unavailable_message(err):
+    """Explains why Coconut can't be used, given the exception importing it raised: whether it isn't installed or is
+    installed but failed to load, and how to fix it."""
+    try:
+        from coconut_ls.compiler import coconut_install_info, coconut_unavailable_message
+    except Exception:  # e.g. a Python too old for the language server's code
+        return "Couldn't import Coconut with {python} ({t}: {e})".format(python=sys.executable, t=type(err).__name__, e=err)
+    info = dict(coconut_install_info(err), python_executable=sys.executable, coconut_error="{t}: {e}".format(t=type(err).__name__, e=err))
+    return coconut_unavailable_message(info)
+
+
 def main():
     if len(sys.argv) < 2:
         print("usage: python coconut_repl.py READY_FILE [coconut arguments...]", file=sys.stderr)
@@ -40,10 +51,10 @@ def main():
 
     try:
         from coconut.command import Command
-    except ImportError as err:
-        print("Coconut isn't installed for {python} ({err}).".format(python=sys.executable, err=err), file=sys.stderr)
-        print("Run 'Coconut: Install/Upgrade Coconut in the Selected Interpreter' to install it.", file=sys.stderr)
-        write_ready_file(ready_file, {"error": "Coconut isn't installed for " + sys.executable})
+    except Exception as err:
+        message = unavailable_message(err)
+        print(message, file=sys.stderr)
+        write_ready_file(ready_file, {"error": message})
         return 1
 
     info = {"at_prompt": False, "pastes": False, "prompt_toolkit": None}

@@ -299,6 +299,42 @@ def test_unneeded_ignore_reports():
     assert shown == [(1, 'Unused "type: ignore" comment'), (3, 'Unused "type: ignore" comment')], shown
 
 
+def test_install_messages_match_coconut():
+    # coconut_info and its helpers in compiler.py are ported from Coconut's coconut/lsp/compiler.py, so they should agree
+    coconut_compiler = pytest.importorskip("coconut.lsp.compiler")
+    if not hasattr(coconut_compiler, "coconut_install_info"):
+        pytest.skip("the installed Coconut's language server doesn't say where Coconut is installed")
+    from coconut_ls import compiler
+    assert compiler.COCONUT_DISTRIBUTIONS == coconut_compiler.COCONUT_DISTRIBUTIONS
+    assert compiler.coconut_install_info() == coconut_compiler.coconut_install_info()
+    assert compiler.coconut_install_info(ImportError("No module named 'coconut'", name="coconut")) == coconut_compiler.coconut_install_info(ImportError("No module named 'coconut'", name="coconut"))
+    base = {"python_executable": "/path with spaces/python", "coconut_version": None, "coconut_error": "ImportError: oops"}
+    for fields in (
+        {"coconut_installed": False, "coconut_location": None, "coconut_distribution": None, "coconut_editable": None},
+        {"coconut_installed": True, "coconut_location": "/site/coconut", "coconut_distribution": "coconut-develop", "coconut_editable": None},
+        {"coconut_installed": True, "coconut_location": "/site/coconut", "coconut_distribution": "coconut", "coconut_editable": None},
+        {"coconut_installed": True, "coconut_location": "/src/coconut", "coconut_distribution": "coconut-develop", "coconut_editable": "/src"},
+        {"coconut_installed": True, "coconut_location": "/src/coconut", "coconut_distribution": None, "coconut_editable": None},
+    ):
+        info = dict(base, **fields)
+        assert compiler.coconut_unavailable_message(info) == coconut_compiler.coconut_unavailable_message(info), info
+        for extras in (None, "lsp"):
+            assert compiler.coconut_install_command(info, extras) == coconut_compiler.coconut_install_command(info, extras), info
+
+
+def test_coconut_install_command():
+    from coconut_ls.compiler import coconut_install_command
+    exe = "/path with spaces/python"
+    assert coconut_install_command({"python_executable": exe, "coconut_installed": False}) == '"' + exe + '" -m pip install --upgrade coconut'
+    # (installing coconut where coconut-develop is installed would replace it with the latest release)
+    assert coconut_install_command({"python_executable": exe, "coconut_installed": True, "coconut_distribution": "coconut-develop"}) == '"' + exe + '" -m pip install --upgrade coconut-develop'
+    assert coconut_install_command({"python_executable": exe, "coconut_installed": True, "coconut_distribution": "coconut-develop"}, extras="lsp") == '"' + exe + '" -m pip install --upgrade "coconut-develop[lsp]"'
+    # (upgrading an editable install would replace it with a copy from PyPI)
+    assert coconut_install_command({"python_executable": exe, "coconut_installed": True, "coconut_distribution": "coconut-develop", "coconut_editable": "/src"}) == '"' + exe + '" -m pip install -e /src'
+    # (not installed with pip: installing it with pip wouldn't change what's imported)
+    assert coconut_install_command({"python_executable": exe, "coconut_installed": True}) is None
+
+
 def test_typecheck_messages_match_coconut():
     # typecheck_messages.py is a copy of Coconut's coconut/typecheck_messages.py, so they should agree
     coconut_messages = pytest.importorskip("coconut.typecheck_messages")

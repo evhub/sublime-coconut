@@ -184,7 +184,7 @@ def test_mcp_unknown(mcp):
 
 
 def run_cli(*args, **kwargs):
-    proc = subprocess.run([sys.executable, SERVER] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    proc = subprocess.run([kwargs.get("python") or sys.executable, SERVER] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           universal_newlines=True, timeout=240, env=kwargs.get("env"))
     return proc.returncode, proc.stdout, proc.stderr
 
@@ -364,7 +364,59 @@ def test_falls_back_to_bundled_server():
     info, err = _initialize_server_info()
     assert info.get("name") == "coconut-language-server", err
     code, out, err = run_cli("--server", "coconut")
-    assert code == 2 and "coconut[lsp]" in err
+    assert code == 2 and "coconut --lsp isn't available for " + sys.executable + ": " in err, err
+
+
+def test_cli_without_coconut(tmp_path):
+    from lsp_client import make_coconut_venv
+    python, env = make_coconut_venv(tmp_path / "venv")
+    code, out, err = run_cli("info", python=python, env=env)
+    info = json.loads(out)
+    assert code == 1 and info["coconut_version"] is None and info["coconut_installed"] is False, info
+    install = python + ' -m pip install --upgrade "coconut[lsp]"'
+    assert err.strip() == "Coconut isn't installed for {exe}; install it with: {exe} -m pip install --upgrade coconut".format(exe=python)
+    code, out, err = run_cli("--server", "coconut", python=python, env=env)
+    assert code == 2 and err.strip() == "coconut --lsp isn't available for {exe}: Coconut isn't installed; to get it: {cmd}".format(exe=python, cmd=install)
+    coco_file = tmp_path / "a.coco"
+    coco_file.write_text("x = 1\n")
+    code, out, err = run_cli("compile", str(coco_file), python=python, env=env)
+    assert code == 2 and err.strip() == "Coconut isn't installed for {exe}; install it with: {exe} -m pip install --upgrade coconut".format(exe=python)
+
+
+def test_cli_with_broken_coconut_develop(tmp_path):
+    from lsp_client import BROKEN_COCONUT, BROKEN_COCONUT_ERROR, make_coconut_venv
+    python, env = make_coconut_venv(tmp_path / "venv", coconut_init=BROKEN_COCONUT, distribution="coconut-develop")
+    code, out, err = run_cli("info", python=python, env=env)
+    info = json.loads(out)
+    assert code == 1 and info["coconut_installed"] is True and info["coconut_distribution"] == "coconut-develop", info
+    assert info["coconut_error"] == "ImportError: " + BROKEN_COCONUT_ERROR
+    assert err.strip() == (
+        "Coconut is installed for {exe} (coconut-develop) but failed to load (ImportError: {err}); "
+        "to upgrade it: {exe} -m pip install --upgrade coconut-develop"
+    ).format(exe=python, err=BROKEN_COCONUT_ERROR)
+    # (Coconut's own language server needs coconut-develop[lsp], not coconut[lsp], which would replace coconut-develop)
+    code, out, err = run_cli("--server", "coconut", python=python, env=env)
+    assert code == 2 and err.strip() == (
+        "coconut --lsp isn't available for {exe}: Coconut is installed but importing its language server failed (ImportError: {err}); "
+        "to get it: {exe} -m pip install --upgrade \"coconut-develop[lsp]\""
+    ).format(exe=python, err=BROKEN_COCONUT_ERROR)
+    coco_file = tmp_path / "a.coco"
+    coco_file.write_text("x = 1\n")
+    code, out, err = run_cli("compile", str(coco_file), python=python, env=env)
+    assert code == 2 and "Coconut is installed for " + python + " (coconut-develop) but failed to load" in err, err
+    # (not that this version of Coconut has no formatter)
+    code, out, err = run_cli("format", str(coco_file), python=python, env=env)
+    assert code == 1 and "error: Coconut is installed for " + python + " (coconut-develop) but failed to load" in err, err
+
+
+def test_auto_server_says_why_it_falls_back(tmp_path):
+    from lsp_client import BROKEN_COCONUT, make_coconut_venv
+    python, env = make_coconut_venv(tmp_path / "missing")
+    proc = subprocess.run([python, SERVER], input="", stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60, env=env)
+    assert "using the bundled Coconut language server with " + python + " (Coconut isn't installed)" in proc.stderr, proc.stderr
+    python, env = make_coconut_venv(tmp_path / "broken", coconut_init=BROKEN_COCONUT, distribution="coconut-develop")
+    proc = subprocess.run([python, SERVER], input="", stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60, env=env)
+    assert "using the bundled Coconut language server with " + python + " (Coconut is installed but importing its language server failed (ImportError: " in proc.stderr, proc.stderr
 
 
 def test_auto_skips_older_coconut_lsp(monkeypatch):
