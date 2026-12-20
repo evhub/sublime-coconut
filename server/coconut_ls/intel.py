@@ -503,7 +503,7 @@ class Analyzer(object):
                 if re.match(r"^\s*(case|type)\s*\(", following):
                     shown.append(following.rstrip())
         else:
-            pattern = re.compile(r"^\s*(?:(?:async|match|addpattern|case|copyclosure|recursive|yield)\s+)*def\s+" + re.escape(name) + r"\b")
+            pattern = re.compile(r"^\s*(?:(?:async|match|addpattern|case|copyclosure|recursive|yield)\s+)*def\s+(?:final\s+)?" + re.escape(name) + r"\b")
             shown = [l.rstrip() for l in lines if pattern.match(l)]
         if not shown:
             return None
