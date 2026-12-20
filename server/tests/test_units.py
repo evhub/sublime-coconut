@@ -106,6 +106,16 @@ def test_scan_union_symbols():
     assert find_definition_in_text(text, "Shape") == (0, 6)
 
 
+def test_scan_final_definition_symbols():
+    # (the name a definition declared final defines, as in 'def final f', is the one after 'final')
+    from coconut_ls.symbols import KIND_CLASS, KIND_FUNCTION, KIND_STRUCT, find_definition_in_text, scan_symbols
+    text = "def final f(x) = x\nmatch def final g(int(x)) = x\nclass final C: pass\ndata final D(x)\n"
+    assert [(name, kind, line) for name, kind, line, col, indent in scan_symbols(text)] == [
+        ("f", KIND_FUNCTION, 0), ("g", KIND_FUNCTION, 1), ("C", KIND_CLASS, 2), ("D", KIND_STRUCT, 3),
+    ]
+    assert find_definition_in_text(text, "f") == (0, 10)
+
+
 def test_uris():
     path = os.path.abspath("some dir/file.coco")
     assert uri_to_path(path_to_uri(path)) == path
