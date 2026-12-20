@@ -236,6 +236,16 @@ UNION_TYPECHECK_MESSAGES = [
         'Argument 1 to "match_must_handle_union" has incompatible type\n"UnhandledUnionVariants[Add | Mul]"; expected "ExhaustiveMatch"',
         "not every union variant is handled (unhandled: Add | Mul)",
     ),
+    # (MyPy shows the Any in what's left over of something that could also be anything outside the brackets, where
+    #  Pyright shows it inside them)
+    (
+        'Argument 1 to "match_must_handle_union" has incompatible type\n"UnhandledUnionVariants[Square] |\nAny"; expected "ExhaustiveMatch"',
+        "not every union variant is handled (unhandled: Square | Any)",
+    ),
+    (
+        'Argument 1 to "match_must_handle_union" has incompatible type "Any | UnhandledUnionVariants[Leaf[int]]"; expected "ExhaustiveMatch" [arg-type]',
+        "not every union variant is handled (unhandled: Any | Leaf[int])  [arg-type]",
+    ),
     # (type checkers see a union as the Union of its variants, so accessing its static methods is explained)
     (
         'Cannot access attribute "unit" for class "UnionType"\n  Attribute "unit" is unknown',
