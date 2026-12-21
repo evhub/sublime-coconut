@@ -3,7 +3,7 @@
 ## 2.8.3
 
 - Highlight Coconut's new `sentinel` built-in, a backport of Python 3.15's (PEP 661).
-- Language server: the hover docs are updated from Coconut's documentation, including `sentinel` and importing several custom operators at once.
+- Language server: hover docs for `sentinel`.
 
 ## 2.8.2
 
