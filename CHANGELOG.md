@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.3
+
+- Highlight Coconut's new `sentinel` built-in, a backport of Python 3.15's (PEP 661).
+- Language server: the hover docs are updated from Coconut's documentation, including `sentinel` and importing several custom operators at once.
+
 ## 2.8.2
 
 - Highlight the `final` in `def final f(...)`, `class final C`, `data final D(...)`, and `union final U` (which keep the name from being reassigned) as a keyword, as `final` is elsewhere, and the name after it as the name being defined, rather than `final` as the name and the real name as unhighlighted. Their blocks fold like those of any other `def`, `class`, or `union`.
