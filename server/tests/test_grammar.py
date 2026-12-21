@@ -157,6 +157,42 @@ def test_union_body_highlighted(grammar):
     assert re.compile(class_rule["end"]).match(line, name_end.end()) is not None
 
 
+@pytest.mark.parametrize("line, name", [
+    ("def final f(x):", "f"),
+    ("def final f(x) = x", "f"),
+    ("async def final f(x):", "f"),
+    ("recursive case def final f:", "f"),
+    ("    def final method(self):", "method"),
+    ("class final C:", "C"),
+    ("class final C(Base):", "C"),
+    ("data final Point(x, y)", "Point"),
+    ("case data final Shape:", "Shape"),
+    ("union final Shape:", "Shape"),
+    ("union final Tree[T] from Base:", "Tree"),
+])
+def test_final_definition_highlighted(grammar, line, name):
+    # the final in def final f, class final C, data final D, and union final U is highlighted as a keyword (as
+    #  final is elsewhere), and the name after it is the name being defined, not final
+    begin_rules = [
+        rule for rule in grammar["patterns"]
+        if rule.get("name", "").startswith(("meta.class.", "meta.function."))
+    ]
+    final_start = line.index("final")
+    matched = False
+    for rule in begin_rules:
+        m = re.compile(rule["begin"]).match(line + "\n")
+        if m is None:
+            continue
+        matched = True
+        scopes = {
+            m.span(int(group)): capture["name"] for group, capture in rule["beginCaptures"].items() if m.group(int(group))
+        }
+        assert scopes.get((final_start, final_start + len("final")), "").startswith("keyword.other."), (line, scopes)
+        # (the rule for the name starts where the begin match ends)
+        assert line[m.end():].startswith(name), (line, line[m.end():])
+    assert matched, line
+
+
 @pytest.mark.parametrize("prefix", [
     "", "b", "u", "r", "rb", "BR", "f", "rf", "t", "Rt", "tr",
     # d-strings (dedented, triple-quoted only) combine with r, b, f, and t in any order

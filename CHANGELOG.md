@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.2
+
+- Highlight the `final` in `def final f(...)`, `class final C`, `data final D(...)`, and `union final U` (which keep the name from being reassigned) as a keyword, as `final` is elsewhere, and the name after it as the name being defined, rather than `final` as the name and the real name as unhighlighted. Their blocks fold like those of any other `def`, `class`, or `union`.
+- Language server: the outline, workspace symbols, and go to definition find names defined with `def final`, `class final`, `data final`, and `union final` (as in Coconut's `coconut --lsp`).
+- Type checking with mypy: errors about a `match` or `case def` that doesn't handle every case of a value that could also be anything say what's unhandled, as in `(unhandled: Square | Any)`, as Pyright's errors already did (as in Coconut's `coconut --lsp`).
+- Language server: hovering over a line with a long string full of backslashes after a `case` no longer takes exponentially long (as in Coconut's `coconut --lsp`).
+- Language server: the hover docs are updated from the documentation of Coconut v3.4.0, including `match data` variants in unions, `__union_variants__`, `final`, `async`, `yield`, and `recursive` `case def`s, and tail recursion elimination in pattern-matching methods.
+
 ## 2.8.1
 
 - VS Code and the language server tell apart Coconut not being installed for the interpreter from Coconut being installed but failing to load (e.g. because its cPyparsing is too old, a dependency is missing, or it doesn't support that version of Python), which they used to report as not installed. In that case they now say that Coconut is installed for the interpreter (and how: as `coconut-develop` or `coconut`, as an editable install from a source directory, or from where it's imported if it wasn't installed with pip) but failed to load, with the error importing it raised. The `coconut/status` notification has new `coconut_installed`, `coconut_location`, `coconut_distribution` (`"coconut-develop"`, `"coconut"`, or `null`), and `coconut_editable` fields, and with servers that don't send them (such as the `coconut --lsp` of earlier versions of Coconut), the extension asks the interpreter itself. The same goes for the server's warning when it can't compile, the CLI's `info` and `compile` commands, running cells in the Coconut interpreter, and formatting (which said that the installed Coconut has no formatter).

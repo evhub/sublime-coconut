@@ -49,8 +49,8 @@ syntax['keyEquivalent'] = '^~O'
 syntax['firstLineMatch'] = r'^#!/.*\bcoconut[\d.-]*\b'
 
 # Folding marks for the TextEditor
-syntax['foldingStartMarker'] = (r'^\s*((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|class|(?<!\\)data)\s+([.\w>]+)\s*(\((.*)\))?\s*:'
-                                r'|^\s*:?union\s+[a-zA-Z_]\w*\s*(\[.*\])?\s*(\bfrom\b.*)?:'
+syntax['foldingStartMarker'] = (r'^\s*((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|class|(?<!\\)data)\s+(?:final\s+)?([.\w>]+)\s*(\((.*)\))?\s*:'
+                                r'|^\s*:?union\s+(?:final\s+)?[a-zA-Z_]\w*\s*(\[.*\])?\s*(\bfrom\b.*)?:'
                                 r'|\{\s*$|\(\s*$|\[\s*$|^\s*"""(?=.)(?!.*""")')
 syntax['foldingStopMarker'] = r'^\s*$|^\s*\}|^\s*\]|^\s*\)|^\s*"""\s*$'
 
@@ -111,11 +111,13 @@ syntax['patterns'].update({
         0x0110:
         {
             'name' : 'meta.class.{SCOPE}',
-            'begin': r'^\s*(?:((?:(?:case|match)\s+)?(?:class|(?<!\\)data))|' + union_keyword + r')\s+(?=[a-zA-Z_]\w*(\s*[(\[])?)',
+            'begin': r'^\s*(?:((?:(?:case|match)\s+)?(?:class|(?<!\\)data))|' + union_keyword + r')\s+(?:(final)\s+)?(?=[a-zA-Z_]\w*(\s*[(\[])?)',
             'beginCaptures':
             {
                 1: {'name': 'storage.type.class.{SCOPE}'},
-                2: {'name': 'storage.type.class.{SCOPE}'}
+                2: {'name': 'storage.type.class.{SCOPE}'},
+                # (the final in class final Name, data final Name(...), and union final Name)
+                3: {'name': 'keyword.other.{SCOPE}'}
             },
             'patterns':
             [
@@ -140,13 +142,15 @@ syntax['patterns'].update({
         0x0120:
         {
             'name' : 'meta.function.{SCOPE}',
-            'begin': r'^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\()',
+            'begin': r'^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?:(final)\s+)?(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\()',
             'beginCaptures':
             {
                 1: {'name': 'storage.modifier.coroutine.{SCOPE}'},
                 2: {'name': 'storage.type.function.{SCOPE}'},
-                3: {'name': 'storage.type.function.{SCOPE}'},
-                4: {'name': 'storage.modifier.coroutine.{SCOPE}'},
+                # (the final in def final name(...))
+                3: {'name': 'keyword.other.{SCOPE}'},
+                4: {'name': 'storage.type.function.{SCOPE}'},
+                5: {'name': 'storage.modifier.coroutine.{SCOPE}'},
             },
             'patterns':
             [
