@@ -121,6 +121,11 @@ def test_mcp_docs(mcp):
     assert not err and "Pipes" in text
     text, err = tool(mcp, "coconut_docs", query="addpattern")
     assert "addpattern" in text
+    # (all of the documentation of the one thing that was looked up, but only the start of each of several that mention something)
+    text, err = tool(mcp, "coconut_docs", query="thread_map")
+    assert "Coconut will pick a suitable _max\\_workers_" in text and "to see the rest" not in text, text
+    text, err = tool(mcp, "coconut_docs", query="max_workers")
+    assert '(look up "process_map" to see the rest)' in text, text
     text, err = tool(mcp, "coconut_docs")
     assert "`fmap`" in text
     text, err = tool(mcp, "coconut_docs", query="zzzz-nothing")
@@ -211,6 +216,8 @@ def test_cli_position_commands(coco_file):
     assert code == 0 and "def scale(p, k):" in out
     code, out, err = run_cli("docs", "fmap")
     assert code == 0 and "fmap" in out
+    code, out, err = run_cli("docs", "max_workers")
+    assert code == 0 and '(look up "process_map" to see the rest)' in out, out
 
 
 @needs_formatter
