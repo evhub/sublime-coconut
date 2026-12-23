@@ -269,13 +269,87 @@ UNION_TYPECHECK_MESSAGES = [
 ]
 
 
+def never_matches_message(cls):
+    return (
+        "data pattern '" + cls + "(...)' never matches, since it leaves out fields of '" + cls + "' without defaults or has too many positional patterns"
+        " (data patterns match all of the data type's fields; use 'class " + cls + "()' or '" + cls + "(*_)' to only check the type)"
+    )
+
+
+# the messages that the stubs of versions of Coconut after 3.4.0 give, which only those versions rewrite
+NEWER_TYPECHECK_MESSAGES = [
+    (
+        'Argument of type "str" cannot be assigned to parameter "unhandled" of type "UnknownBase" in function "match_must_be_total"\n  "str" is not assignable to "UnknownBase"',
+        "not every possible value is handled, but this match must be total (unhandled: str)",
+    ),
+    (
+        'Argument 1 to "match_must_be_total" has incompatible type\n"int | str"; expected "UnknownBase"',
+        "not every possible value is handled, but this match must be total (unhandled: int | str)",
+    ),
+    (
+        'Type "_coconut_NeverMatches[Some[Unknown]]" is not assignable to declared type "matched_fields"\n  "_coconut_NeverMatches[Some[Unknown]]" is not assignable to "tuple[Any, ...]"',
+        never_matches_message("Some"),
+    ),
+    (
+        'Incompatible types in assignment (expression has type "_coconut_NeverMatches[Circle]", variable has type "Tuple[Any, ...]")  [assignment]',
+        never_matches_message("Circle") + "  [assignment]",
+    ),
+    (
+        'Incompatible types in assignment (expression has type\n"_coconut_NeverMatches[Circle]", variable has type "tuple[Any, ...]")',
+        never_matches_message("Circle"),
+    ),
+]
+
+# type checkers' suggestions of how to write the type of a tuple, which only versions of Coconut after 3.4.0 rewrite, and which
+#  use (;) for an empty tuple only with those versions, since others can't parse it
+TUPLE_TYPE_MESSAGES = [
+    (
+        "Suggestion: Use Tuple[()] instead of () for an empty tuple, or None for a function without a return value",
+        "Suggestion: Use (;) instead of () for an empty tuple, or None for a function without a return value",
+    ),
+    ("Suggestion: Use Tuple[T1, ..., Tn] instead of (T1, ..., Tn)", "Suggestion: Use (T1; ...; Tn) instead of (T1, ..., Tn)"),
+    (
+        "Tuple expression not allowed in type expression\n  Use tuple[T1, ..., Tn] to indicate a tuple type or T1 | T2 to indicate a union type",
+        "Tuple expression not allowed in type expression\n  Use (T1; ...; Tn) to indicate a tuple type, (;) to indicate the type of an empty tuple, or T1 | T2 to indicate a union type",
+    ),
+]
+
+
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
+
+
+def test_tuple_type_messages():
+    # type checkers' suggestions of how to write the type of a tuple only use syntax that the installed Coconut can parse
+    from coconut_ls.typecheck_messages import clean_message
+    from lsp_client import coconut_compiles
+    has_empty_tuple_type = coconut_compiles("x: (;) = ()\n")
+    for message, cleaned in TUPLE_TYPE_MESSAGES:
+        assert clean_message(message) == (cleaned if has_empty_tuple_type else cleaned.replace("(;)", "Tuple[()]")), message
+    assert coconut_compiles("from typing import Tuple\nx: (int; str) = (1, '')\ny: Tuple[()] = ()\n")
+
+
+def test_unchecked_annotation_notes():
+    # MyPy's notes that it isn't checking an annotation, since it's in a function with none in its signature, are only
+    #  shown for annotations in the Coconut code, not for those of the variables that Coconut's compiled code uses
+    from coconut_ls.typecheck import parse_mypy_output
+    source = "def f(x):\n    match x:\n        case int(_):\n            pass\n    y: int = x\n"
+    compiled = (
+        "def f(x):  #1 (line in Coconut source)\n"
+        "    _coconut_case_match_to_0 = x  #2 (line in Coconut source)\n"
+        "    _coconut_case_match_check_0 = False  # type: _coconut.bool  #3 (line in Coconut source)\n"
+        "    y = x  # type: int  #5 (line in Coconut source)\n"
+    )
+    target = os.path.abspath("typed.py")
+    note = "By default the bodies of untyped functions are not checked, consider using --check-untyped-defs"
+    output = "\n".join(target + ":" + str(line) + ":5: note: " + note + "  [annotation-unchecked]" for line in (3, 4))
+    shown = [(d["range"]["start"]["line"], d["message"]) for d in parse_mypy_output(output, target, source, compiled)]
+    assert shown == [(4, note)], shown
 
 
 def test_unneeded_ignore_reports():
@@ -365,6 +439,11 @@ def test_typecheck_messages_match_coconut():
     coconut_messages = pytest.importorskip("coconut.typecheck_messages")
     from coconut_ls.typecheck_messages import clean_message
     from lsp_client import coconut_has_union
-    # (versions of Coconut from before union don't know about it)
-    for message, _ in TYPECHECK_MESSAGES + (UNION_TYPECHECK_MESSAGES if coconut_has_union() else []):
+    # (versions of Coconut from before union don't know about it, and likewise for the newer messages)
+    has_newer_messages = hasattr(coconut_messages, "tuple_type_hints")
+    for message, _ in (
+        TYPECHECK_MESSAGES
+        + (UNION_TYPECHECK_MESSAGES if coconut_has_union() else [])
+        + (NEWER_TYPECHECK_MESSAGES + TUPLE_TYPE_MESSAGES if has_newer_messages else [])
+    ):
         assert clean_message(message) == coconut_messages.clean_message(message), message

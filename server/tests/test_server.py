@@ -7,8 +7,8 @@ import textwrap
 import pytest
 
 from lsp_client import (
-    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_has_case_data, coconut_has_union, make_coconut_venv, make_venv,
-    without_virtual_env,
+    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_compiles, coconut_has_case_data, coconut_has_union, make_coconut_venv,
+    make_venv, without_virtual_env,
 )
 
 MAIN = textwrap.dedent('''\
@@ -168,6 +168,26 @@ def test_lint_diagnostics(client, project):
             "textDocument": td(uri), "range": noqa[0]["range"], "context": {"diagnostics": [noqa[0]]},
         })
         assert any(a["title"] == "Suppress with # NOQA" for a in actions)
+
+
+@pytest.mark.parametrize("name, text, start, removed", [
+    ("operator_import.coco", "from ops import operator $$  # dollars\nx = 1\n", 16, "x = 1\n"),
+    ("operator_list_import.coco", "from ops import operator %%, operator $$, y  # dollars\nx = y %% 1\n", 29, "from ops import operator %%, y  # dollars\nx = y %% 1\n"),
+], ids=["alone", "in_list"])
+def test_unused_operator_import(client, project, name, text, start, removed):
+    # an unused import of a custom operator has a quick fix that removes just the 'operator <op>' that imports it
+    uri = client.open(os.path.join(project, name), text)
+    diags = [d for d in client.diagnostics(uri) if "unused import of custom operator" in d["message"]]
+    if not diags:
+        pytest.skip("the installed Coconut doesn't warn about unused operators, or only allows importing one per line")
+    diag, = diags
+    assert diag["range"] == {"start": {"line": 0, "character": start}, "end": {"line": 0, "character": start + len("operator $$")}}, diag
+    assert "'$$'" in diag["message"] and diag["tags"] == [1], diag
+    actions = client.request("textDocument/codeAction", {
+        "textDocument": td(uri), "range": diag["range"], "context": {"diagnostics": [diag]},
+    })
+    action, = [a for a in actions if a["title"] == "Remove unused import of operator '$$'"]
+    assert apply_edits(text, action["edit"]["changes"][uri]) == removed
 
 
 def test_hover_user_function(client, main_uri):
@@ -495,6 +515,55 @@ def test_type_checking_finds_coconut_stubs(tmp_path, checker):
         assert found == [(9, "reportAssignmentType" if checker == "pyright" else "assignment")], diags
     finally:
         client.close()
+
+
+def check_types(project, checker, name, text):
+    """Get the diagnostics that the given type checker gives for a new document, as (line, message) pairs."""
+    client = LspClient(str(project), init_options={"pyright": checker == "pyright", "mypy": checker == "mypy"})
+    try:
+        uri = client.open(str(project / name), text)
+        diags = client.wait_notification(
+            "textDocument/publishDiagnostics",
+            lambda p: p["uri"] == uri and any(d.get("source") == checker for d in p["diagnostics"]),
+            timeout=330,
+        )["diagnostics"]
+        return [(d["range"]["start"]["line"], d["message"]) for d in diags if d.get("source") == checker]
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("checker", ["pyright", "mypy"])
+def test_type_checking_tuple_types(tmp_path, checker):
+    # errors about annotations that are tuples suggest how to write the type of a tuple in Coconut, in syntax that the
+    #  installed Coconut can parse (versions that don't have (;) for the type of an empty tuple need Tuple[()])
+    pytest.importorskip(checker)
+    found = check_types(tmp_path, checker, "tuples.coco", "x: (int, str) = (1, '')\ny: () = ()\n")
+    x_messages, y_messages = ["\n".join(message for line, message in found if line == ln) for ln in (0, 1)]
+    empty_tuple_type = "(;)" if coconut_compiles("x: (;) = ()\n") else "Tuple[()]"
+    assert "Use (T1; ...; Tn) " in x_messages and "Use " in y_messages and empty_tuple_type in y_messages, found
+    assert ("(;)" in x_messages + y_messages) == (empty_tuple_type == "(;)"), found
+
+
+@pytest.mark.parametrize("checker", ["pyright", "mypy"])
+def test_type_checking_never_matches(tmp_path, checker):
+    # data patterns that leave out fields without defaults are reported as never matching, even for data types from other
+    #  files, which Coconut's compiler can't tell (with versions of Coconut whose stubs let type checkers tell)
+    pytest.importorskip(checker)
+    if not hasattr(pytest.importorskip("coconut.typecheck_messages"), "never_matches_regexes"):
+        pytest.skip("needs a version of Coconut whose stubs can tell which data patterns never match")
+    (tmp_path / "defs.coco").write_text("data Rect(w: int, h: int)\n")
+    text = "from defs import Rect\ndef area(rect: Rect) -> int:\n    match rect:\n        case Rect(w):\n            return w\n        case Rect(w, h):\n            return w * h\n    return 0\n"
+    found = check_types(tmp_path, checker, "area.coco", text)
+    assert [line for line, _ in found] == [3] and found[0][1].startswith("data pattern 'Rect(...)' never matches"), found
+
+
+def test_mypy_unchecked_annotations(tmp_path):
+    # mypy's notes that it isn't checking the annotations in a function without any in its signature are only shown for
+    #  those that are in the Coconut code, not for what compiled matches annotate
+    pytest.importorskip("mypy")
+    text = "from collections import UserDict, OrderedDict\ndef f(x):\n    match x:\n        case UserDict():\n            return 1\n        case OrderedDict():\n            return 2\n    y: int = x\n    return y\n"
+    found = check_types(tmp_path, "mypy", "unchecked.coco", text)
+    assert [line for line, _ in found] == [7] and "untyped functions are not checked" in found[0][1], found
 
 
 def test_utf16_positions(client, project):
