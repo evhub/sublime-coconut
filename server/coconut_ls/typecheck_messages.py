@@ -1,7 +1,7 @@
 """Rewriting type checkers' messages about compiled Coconut code to talk about the Coconut code.
 
-E.g. "(. + int)" rather than "_coconut_operator_section[_coconut_add_func, int]". Copied from
-Coconut's coconut/typecheck_messages.py (without its coconut.root import, and with a check for whether the
+E.g. "(. + int)" rather than "_coconut_add_right_section[int]". Copied from Coconut's
+coconut/typecheck_messages.py (without its coconut.root import, and with a check for whether the
 installed Coconut has (;), since this has to work with versions that don't).
 """
 
@@ -30,6 +30,7 @@ op_func_symbols = {
     "ge": ">=",
     "eq": "==",
     "ne": "!=",
+    "is_not": "is not",
 }
 
 # Coconut's stubs give these built-ins (and these exceptions, warnings, and protocols) the name _coconut_<name>
@@ -70,6 +71,7 @@ builtin_names = (
 renamed_names = {
     "_coconut_partial": "partial",
     "_coconut_complex_partial": "partial",
+    "_coconut_complex_partial_of": "partial",
     "_coconut_lambda_partial": "partial",
     "_coconut_builtin_partial": "partial",
     "_coconut_map_partial": "partial",
@@ -79,6 +81,7 @@ renamed_names = {
     "_coconut_comma_op": "(,)",
     "_coconut_chain_op": "(::)",
     "_coconut_updater": "update section",
+    "_coconut_is_not_none": "(. is not None)",
     "_coconut_lru_cache_wrapper": "_lru_cache_wrapper",
     "_coconut_base_compose": "compose",
     "_coconut_map_using_processes": "process_map",
@@ -98,7 +101,9 @@ internal_module_regex = re.compile(r"(?<![\w.])(?:__coconut__|__coconut|_coconut
 #  and MyPy's names for the NamedTuple bases of data types include their position (e.g. Point@base1)
 internal_scope_regex = re.compile(r"(?<![\w.])(\w+)@(?:_coconut\w*|base\d+)\b")
 
-section_regex = re.compile(r"(?<![\w.])_coconut_(operator|left)_section\[")
+section_regex = re.compile(r"(?<![\w.])_coconut_(\w+?)_(right|left)_section\[")
+# (as in the stubs of versions of Coconut before each operator had its own classes for its sections)
+old_section_regex = re.compile(r"(?<![\w.])_coconut_(operator|left)_section\[")
 itemgetter_regex = re.compile(r"(?<![\w.])_coconut_itemgetter_(neg_)?(\d+)\b")
 op_func_regex = re.compile(r"(?<![\w.])_coconut_(\w+?)_func\b")
 anon_namedtuple_regex = re.compile(r"(?<![\w.])_coconut_anon_namedtuple((?:_\d+\w+?)+)(?=\W|$)(\[)?")
@@ -108,6 +113,9 @@ quoted_compose_regex = re.compile(r'"_coconut_base_compose"')
 # the name of a custom operator's function: _coconut_op, then _U and the hex code point of each of its characters,
 #  as in _coconut_op_U3c_U2b_U3e for <+>
 custom_op_regex = re.compile(r"(?<!\w)_coconut_op((?:_U[0-9a-f]+)+)\b")
+# the names that Coconut gives the variables of where blocks and of the cases of case defs, type parameters below Python 3.12,
+#  and dotted functions, as in _coconut_where_x_0 for x (but not _coconut_case_match_to_0, which is what a case matches)
+scoped_name_regex = re.compile(r"(?<!\w)_coconut_(?:where|typevar|dotted|case(?!_match_(?:to|check)_\d|_def_exhaustiveness_check_))_(\w+?)_\d+\b", re.U)
 
 # the checks that Coconut generates for type checkers to make sure that pattern-matching
 #  handles everything it has to (see coconut/compiler/exhaustiveness.py), as Pyright and MyPy report them
@@ -139,7 +147,7 @@ total_check_message = "not every possible value is handled, but this match must 
 #  compiler can only warn about itself if the data type is defined in the same file
 never_matches_regexes = (
     # Pyright
-    re.compile(r'^Type "_coconut_NeverMatches\[(?P<cls>\w+).*?" is not assignable to declared type "matched_fields"'),
+    re.compile(r'^Type "_coconut_NeverMatches\[(?P<cls>\w+).*?" is not assignable to declared type "_coconut_matched_fields"'),
     # MyPy
     re.compile(r'^Incompatible types in assignment\s+\(expression has type\s+"_coconut_NeverMatches\[(?P<cls>\w+).*?",\s+variable has type\s+"[Tt]uple\[Any, \.\.\.\]"\)'),
 )
@@ -147,6 +155,11 @@ never_matches_message = (
     "data pattern '{cls}(...)' never matches, since it leaves out fields of '{cls}' without defaults or has too many positional patterns"
     " (data patterns match all of the data type's fields; use 'class {cls}()' or '{cls}(*_)' to only check the type)"
 )
+
+# (what never_matches_message starts with, and what type checkers say about too many positional arguments in a class pattern, or
+#  about the fields that those would get, which is what they see instead below Python 3.10)
+never_matches_copy_regex = re.compile(r"data pattern '(?P<cls>\w+)\(\.\.\.\)' never matches")
+too_many_patterns_regex = re.compile(r'Too many positional patterns for class (?:pattern|"(?P<cls>\w+))|Index -?\d+ is out of range for type (?P<indexed_cls>\w+)|Tuple index out of range')
 
 # what Pyright and MyPy say about an attribute of a Union type itself, which is what a union is to them,
 #  so they report accessing the static methods, class methods, and class attributes of a union
@@ -158,6 +171,18 @@ union_attr_regexes = (
     re.compile(r'^"UnionType\[.*\]" has no attribute "(?P<attr>\w+)"'),
 )
 union_attr_hint = ' (type checkers see a union as the Union of its variants, so if this is one, access "{attr}" through one of its variants instead)'
+
+# what type checkers say about a class pattern with positional arguments for a class that has no __match_args__
+no_match_args_regexes = (
+    # Pyright
+    re.compile(r'^Too many positional patterns for class "(?P<cls>[^"]+)"; expected 0 but received \d+'),
+    # MyPy
+    re.compile(r'^Class\s+"(?P<cls>[^"]+)"\s+doesn\'t\s+define\s+"__match_args__"'),
+)
+no_match_args_hint = (
+    ' (positional arguments in a class pattern match the attributes that the class lists in "__match_args__", and "{cls}" doesn\'t list any,'
+    ' so match its attributes by name instead, as in "{cls}(attr=pattern)")'
+)
 
 # where type checkers suggest writing the type of a tuple in Python's syntax rather than Coconut's, for an annotation that's a tuple
 tuple_type_hints = (
@@ -184,6 +209,10 @@ mypy_error_code_regex = re.compile(r"\s+\[[\w-]+\]\s*$")
 unused_ignore_report_regex = re.compile(
     r'(?:Unused|Unnecessary)\s+"(?:#\s*)?(?:(?P<type>type):\s*ignore(?:\[[^\]]*\])?"\s+comment|pyright:\s*ignore"\s+(?:comment|rule:\s+"(?P<rule>\w+)"))',
 )
+
+# matches what type checkers put types and names in, and the number of the Coconut line at the end of a line of compiled code
+quoted_regex = re.compile(r'"[^"]*"')
+coconut_line_num_regex = re.compile(r"#\s*\d+\b[^#]*$")
 
 # matches MyPy's note about an annotation in a function with no annotations (which it can wrap with --pretty)
 unchecked_annotation_regex = re.compile(r"By\s+default\s+the\s+bodies\s+of\s+untyped\s+functions\s+are\s+not\s+checked")
@@ -229,6 +258,43 @@ def is_internal_note(message, compiled_lines, line_ind):
     else:
         return False
     return 0 <= line_ind < len(compiled_lines) and line_regex.match(compiled_lines[line_ind]) is not None
+
+
+class CopiedErrors(object):
+    """Finds the errors that are about another copy of code that already has the same error. Type checkers check the code of a
+    case of a case def with several type(...) signatures once for each of them (see coconut/compiler/case_checks.py), and what's
+    wrong with it for one of them is usually wrong with it for all of them, other than for the types that the message gives."""
+
+    def __init__(self):
+        # {(path, compiled line, message without its types): the index of the first such line with that error}
+        self.first_line_inds = {}
+        # {(path, number of a Coconut line): the names of the data types that have a data pattern on it that never matches}
+        self.never_matching = {}
+
+    def is_copy(self, message, path, compiled_lines, line_ind):
+        """Whether the given error message for the given line of the compiled Coconut code at the given path is one."""
+        if not 0 <= line_ind < len(compiled_lines):
+            return False
+        # (which includes the number of the Coconut line that it's from)
+        compiled_line = compiled_lines[line_ind].strip()
+        line_num = coconut_line_num_regex.search(compiled_line)
+        if not line_num:
+            return False
+        message = clean_message(message)
+        # (type checkers also check how many positional patterns there are in the match statements that they see the cases as, which
+        #  come after what checks the data patterns)
+        never_match = never_matches_copy_regex.search(message)
+        if never_match:
+            self.never_matching.setdefault((path, line_num.group(0)), []).append(never_match.group("cls"))
+        too_many_match = too_many_patterns_regex.search(message)
+        if too_many_match:
+            never_matching = self.never_matching.get((path, line_num.group(0)), ())
+            cls = too_many_match.group("cls") or too_many_match.group("indexed_cls")
+            if cls in never_matching or cls is None and never_matching:
+                return True
+        # (the other lines of a Pyright message only explain the first)
+        message = " ".join(quoted_regex.sub('""', message.split("\n", 1)[0]).split())
+        return self.first_line_inds.setdefault((path, compiled_line, message), line_ind) != line_ind
 
 
 def split_bracketed(text, start):
@@ -301,6 +367,17 @@ def rewrite_generics(message, regex, render):
 
 
 def render_section(match, type_args):
+    """Render an operator section type like _coconut_add_right_section[int] as (. + int)."""
+    if len(type_args) != 1 or match.group(1) not in op_func_symbols:
+        return None
+    op = op_func_symbols[match.group(1)]
+    if match.group(2) == "left":
+        return "(" + type_args[0] + " " + op + " .)"
+    else:
+        return "(. " + op + " " + type_args[0] + ")"
+
+
+def render_old_section(match, type_args):
     """Render an operator section type like _coconut_operator_section[_coconut_add_func, int] as (. + int)."""
     if len(type_args) != 2:
         return None
@@ -391,12 +468,25 @@ def add_union_attr_hint(message):
     return message
 
 
+def add_no_match_args_hint(message):
+    """Explain a type checker's message about positional arguments in a pattern for a class with no __match_args__, if it's one."""
+    for regex in no_match_args_regexes:
+        # (MyPy wraps its messages with --pretty, so this also looks past the first line)
+        match = regex.match(message)
+        if match:
+            # (MyPy also gives the module that the class is from)
+            hint = no_match_args_hint.format(cls=match.group("cls").split(".")[-1])
+            return message[:match.end()] + hint + message[match.end():]
+    return message
+
+
 def clean_message(message):
     """Rewrite a Pyright or MyPy message about compiled Coconut code to not refer to Coconut's internals where possible.
 
     Pyright messages can have more lines that explain the first; a rewritten exhaustiveness check
     replaces them all, since they only explain the internals. Anything that isn't recognized is left as-is."""
     message = add_union_attr_hint(message)
+    message = add_no_match_args_hint(message)
     for hint_regex, coconut_hint in tuple_type_hints:
         message = hint_regex.sub(coconut_hint, message)
     if not mentions_internals(message) and "@base" not in message and "match_must_" not in message and "._coconut_op_" not in message:
@@ -407,9 +497,11 @@ def clean_message(message):
         return check_message
 
     message = custom_op_regex.sub(render_custom_op, message)
+    message = scoped_name_regex.sub(r"\1", message)
     message = internal_module_regex.sub("", message)
     message = internal_scope_regex.sub(r"\1", message)
     message = rewrite_generics(message, section_regex, render_section)
+    message = rewrite_generics(message, old_section_regex, render_old_section)
     message = rewrite_anon_namedtuples(message)
     message = itemgetter_regex.sub(lambda m: "(.[" + ("-" if m.group(1) else "") + m.group(2) + "])", message)
     message = op_func_regex.sub(lambda m: "(" + op_func_symbols[m.group(1)] + ")" if m.group(1) in op_func_symbols else m.group(0), message)

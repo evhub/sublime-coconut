@@ -327,7 +327,7 @@ NEWER_TYPECHECK_MESSAGES = [
         "not every possible value is handled, but this match must be total (unhandled: int | str)",
     ),
     (
-        'Type "_coconut_NeverMatches[Some[Unknown]]" is not assignable to declared type "matched_fields"\n  "_coconut_NeverMatches[Some[Unknown]]" is not assignable to "tuple[Any, ...]"',
+        'Type "_coconut_NeverMatches[Some[Unknown]]" is not assignable to declared type "_coconut_matched_fields"\n  "_coconut_NeverMatches[Some[Unknown]]" is not assignable to "tuple[Any, ...]"',
         never_matches_message("Some"),
     ),
     (
@@ -339,6 +339,40 @@ NEWER_TYPECHECK_MESSAGES = [
         never_matches_message("Circle"),
     ),
 ]
+
+def no_match_args_hint(cls):
+    return (
+        ' (positional arguments in a class pattern match the attributes that the class lists in "__match_args__", and "' + cls + '" doesn\'t list any,'
+        ' so match its attributes by name instead, as in "' + cls + '(attr=pattern)")'
+    )
+
+
+# the messages that only versions of Coconut whose stubs give each operator its own section types rewrite
+SECTION_TYPECHECK_MESSAGES = [
+    (
+        'Type "_coconut_add_right_section[int]" is not assignable to declared type "int"\n  "_coconut_add_right_section[int]" is not assignable to "int"',
+        'Type "(. + int)" is not assignable to declared type "int"\n  "(. + int)" is not assignable to "int"',
+    ),
+    ('"_coconut_lt_left_section[list[int]]" and "_coconut_complex_partial_of[_coconut_minus_right_section[int]]"', '"(list[int] < .)" and "partial[(. - int)]"'),
+    ('Type "_coconut_is_not_none" and "_coconut.operator._coconut_is_not_func"', 'Type "(. is not None)" and "(is not)"'),
+    # (the names that Coconut gives the variables of where blocks and of the cases of case defs, and type parameters below Python 3.12)
+    (
+        'Argument of type "Literal[1]" cannot be assigned to parameter "y" of type "_coconut_typevar_T_12@g" in function "_coconut_where_go_1"',
+        'Argument of type "Literal[1]" cannot be assigned to parameter "y" of type "T@g" in function "go"',
+    ),
+    ('Name "_coconut_case_my_name_1_0" is used before definition  [used-before-def]', 'Name "my_name_1" is used before definition  [used-before-def]'),
+    # (positional arguments in a pattern for a class with no __match_args__ are explained)
+    (
+        'Too many positional patterns for class "date"; expected 0 but received 1',
+        'Too many positional patterns for class "date"; expected 0 but received 1' + no_match_args_hint("date"),
+    ),
+    (
+        'Class "datetime.date" doesn\'t define "__match_args__"  [misc]',
+        'Class "datetime.date" doesn\'t define "__match_args__"' + no_match_args_hint("date") + "  [misc]",
+    ),
+    ('Too many positional patterns for class "Point"; expected 2 but received 3', 'Too many positional patterns for class "Point"; expected 2 but received 3'),
+]
+
 
 # type checkers' suggestions of how to write the type of a tuple, which only versions of Coconut after 3.4.0 rewrite, and which
 #  use (;) for an empty tuple only with those versions, since others can't parse it
@@ -358,7 +392,7 @@ TUPLE_TYPE_MESSAGES = [
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
@@ -401,6 +435,39 @@ def test_ignore_comment_notes():
         for line, on_method in (("    def f(self: U) -> int:  #1", True), ("    @overload  #1", True), ("    y = f(1)  #1", False)):
             assert is_internal_note(note, [line], 0) is (is_own and on_method), (codes, line)
         assert not is_internal_note(note, ["def f(x): pass"], 1)
+
+
+def test_copied_errors():
+    # type checkers check a case of a case def once for each of its type(...) signatures, so an error in it is only shown
+    #  once, unless it's from another line or about something else
+    from coconut_ls.typecheck import parse_pyright_output, parse_mypy_output
+    source = "case def f:\n    type(x: int) -> int\n    type(x: str) -> str\n    case(x) = x.nope\n    case(x) = x.nope\n"
+    compiled = (
+        "def _coconut_case_check_0(x: int) -> int:  #4 (line in Coconut source)\n"
+        "    return x.nope  #4 (line in Coconut source)\n"
+        "def _coconut_case_check_1(x: str) -> str:  #4 (line in Coconut source)\n"
+        "    return x.nope  #4 (line in Coconut source)\n"
+        "def _coconut_case_check_2(x: int) -> int:  #5 (line in Coconut source)\n"
+        "    return x.nope  #5 (line in Coconut source)\n"
+    )
+    target = os.path.abspath("typed.py")
+
+    def pyright_diag(line, message, severity="error"):
+        return {"file": target, "range": {"start": {"line": line, "character": 11}}, "message": message, "severity": severity}
+
+    def shown(diagnostics):
+        return sorted((diag["range"]["start"]["line"], diag["message"]) for diag in diagnostics)
+    pyright_diags = [pyright_diag(line, 'Cannot access attribute "nope" for class "' + cls + '"') for line, cls in ((1, "int"), (3, "str"), (5, "int"))]
+    assert shown(parse_pyright_output({"generalDiagnostics": pyright_diags}, target, source, compiled)) == [
+        (line, 'Cannot access attribute "nope" for class "int"') for line in (3, 4)
+    ]
+    pyright_diags.append(pyright_diag(3, '"nope" is private'))
+    assert len(parse_pyright_output({"generalDiagnostics": pyright_diags}, target, source, compiled)) == 3
+    # (what reveal_type gives for each of them is always shown)
+    revealed = [pyright_diag(line, 'Type of "x" is "' + cls + '"', "information") for line, cls in ((1, "int"), (3, "str"))]
+    assert shown(parse_pyright_output({"generalDiagnostics": revealed}, target, source, compiled)) == [(3, 'Type of "x" is "int"'), (3, 'Type of "x" is "str"')]
+    mypy_output = "\n".join(target + ":" + str(line) + ':12: error: "' + cls + '" has no attribute "nope"  [attr-defined]' for line, cls in ((2, "int"), (4, "str"), (6, "int")))
+    assert shown(parse_mypy_output(mypy_output, target, source, compiled)) == [(line, '"int" has no attribute "nope"') for line in (3, 4)]
 
 
 def test_unneeded_ignore_reports():
@@ -496,5 +563,6 @@ def test_typecheck_messages_match_coconut():
         TYPECHECK_MESSAGES
         + (UNION_TYPECHECK_MESSAGES if coconut_has_union() else [])
         + (NEWER_TYPECHECK_MESSAGES + TUPLE_TYPE_MESSAGES if has_newer_messages else [])
+        + (SECTION_TYPECHECK_MESSAGES if hasattr(coconut_messages, "CopiedErrors") else [])
     ):
         assert clean_message(message) == coconut_messages.clean_message(message), message
