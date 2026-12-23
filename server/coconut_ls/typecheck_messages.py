@@ -1,7 +1,8 @@
 """Rewriting type checkers' messages about compiled Coconut code to talk about the Coconut code.
 
 E.g. "(. + int)" rather than "_coconut_operator_section[_coconut_add_func, int]". Copied from
-Coconut's coconut/typecheck_messages.py (without its coconut.root import).
+Coconut's coconut/typecheck_messages.py (without its coconut.root import, and with a check for whether the
+installed Coconut has (;), since this has to work with versions that don't).
 """
 
 import re
@@ -128,11 +129,24 @@ case_data_check_regexes = (
 case_data_check_message = "not every case data variant is handled (unhandled: {unhandled})"
 total_check_regexes = (
     # Pyright
-    re.compile(r'^Argument of type "(?P<unhandled>.*?)" cannot be assigned to parameter "unhandled" of type "(?:NoReturn|Never)" in function "match_must_be_total"'),
+    re.compile(r'^Argument of type "(?P<unhandled>.*?)" cannot be assigned to parameter "unhandled" of type "(?:UnknownBase|NoReturn|Never)" in function "match_must_be_total"'),
     # MyPy
-    re.compile(r'^Argument 1 to "match_must_be_total" has incompatible type\s+"(?P<unhandled>.*?)";\s+expected\s+"(?:NoReturn|Never)"'),
+    re.compile(r'^Argument 1 to "match_must_be_total" has incompatible type\s+"(?P<unhandled>.*?)";\s+expected\s+"(?:UnknownBase|NoReturn|Never)"'),
 )
 total_check_message = "not every possible value is handled, but this match must be total (unhandled: {unhandled})"
+
+# what type checkers say about a data pattern that never matches (see _coconut_NeverMatches in Coconut's stubs), which the
+#  compiler can only warn about itself if the data type is defined in the same file
+never_matches_regexes = (
+    # Pyright
+    re.compile(r'^Type "_coconut_NeverMatches\[(?P<cls>\w+).*?" is not assignable to declared type "matched_fields"'),
+    # MyPy
+    re.compile(r'^Incompatible types in assignment\s+\(expression has type\s+"_coconut_NeverMatches\[(?P<cls>\w+).*?",\s+variable has type\s+"[Tt]uple\[Any, \.\.\.\]"\)'),
+)
+never_matches_message = (
+    "data pattern '{cls}(...)' never matches, since it leaves out fields of '{cls}' without defaults or has too many positional patterns"
+    " (data patterns match all of the data type's fields; use 'class {cls}()' or '{cls}(*_)' to only check the type)"
+)
 
 # what Pyright and MyPy say about an attribute of a Union type itself, which is what a union is to them,
 #  so they report accessing the static methods, class methods, and class attributes of a union
@@ -145,6 +159,21 @@ union_attr_regexes = (
 )
 union_attr_hint = ' (type checkers see a union as the Union of its variants, so if this is one, access "{attr}" through one of its variants instead)'
 
+# where type checkers suggest writing the type of a tuple in Python's syntax rather than Coconut's, for an annotation that's a tuple
+tuple_type_hints = (
+    # MyPy
+    (re.compile(r"Use\s+Tuple\[\(\)\]\s+instead\s+of\s+\(\)"), "Use (;) instead of ()"),
+    (re.compile(r"Use\s+Tuple\[T1,\s+\.\.\.,\s+Tn\]\s+instead\s+of"), "Use (T1; ...; Tn) instead of"),
+    # Pyright
+    (re.compile(r"Use tuple\[T1, \.\.\., Tn\] to indicate a tuple type"), "Use (T1; ...; Tn) to indicate a tuple type, (;) to indicate the type of an empty tuple,"),
+)
+# (versions of Coconut that don't give these suggestions themselves can't parse (;), so for those, the type of an empty tuple is
+#  left in Python's syntax; every version that this supports can parse (T1; ...; Tn))
+try:
+    from coconut.typecheck_messages import tuple_type_hints as _  # NOQA
+except ImportError:
+    tuple_type_hints = tuple((hint_regex, coconut_hint.replace("(;)", "Tuple[()]")) for hint_regex, coconut_hint in tuple_type_hints)
+
 # what MyPy messages end with after the message itself (e.g. "  [arg-type]")
 mypy_error_code_regex = re.compile(r"\s+\[[\w-]+\]\s*$")
 
@@ -155,6 +184,10 @@ mypy_error_code_regex = re.compile(r"\s+\[[\w-]+\]\s*$")
 unused_ignore_report_regex = re.compile(
     r'(?:Unused|Unnecessary)\s+"(?:#\s*)?(?:(?P<type>type):\s*ignore(?:\[[^\]]*\])?"\s+comment|pyright:\s*ignore"\s+(?:comment|rule:\s+"(?P<rule>\w+)"))',
 )
+
+# matches MyPy's note about an annotation in a function with no annotations (which it can wrap with --pretty)
+unchecked_annotation_regex = re.compile(r"By\s+default\s+the\s+bodies\s+of\s+untyped\s+functions\s+are\s+not\s+checked")
+internal_var_regex = re.compile(r"\s*_coconut\w* = ")
 
 
 def mentions_internals(message):
@@ -177,6 +210,16 @@ def unused_ignore_comment_regex(message):
     if match.group("rule"):
         return re.compile(r"#\s*pyright:\s*ignore\[[^\]]*\b" + match.group("rule") + r"\b")
     return re.compile(r"#\s*pyright:\s*ignore(?!\[)")
+
+
+def is_internal_annotation_note(message, compiled_lines, line_ind):
+    """Whether the message, about the given line of compiled code, is MyPy's note that it isn't checking the function that an
+    annotation is in (since it doesn't check functions with no annotations), but for one of Coconut's own variables."""
+    return (
+        unchecked_annotation_regex.search(message) is not None
+        and 0 <= line_ind < len(compiled_lines)
+        and internal_var_regex.match(compiled_lines[line_ind]) is not None
+    )
 
 
 def split_bracketed(text, start):
@@ -294,7 +337,7 @@ def render_custom_op(match):
 
 
 def rewrite_check_message(message):
-    """Rewrite the messages of the type-checker-only exhaustiveness checks that Coconut generates, or return None."""
+    """Rewrite the messages of the checks of pattern-matching that Coconut generates for type checkers, or return None."""
     first_line, newline, rest = message.partition("\n")
     for regexes, new_message in (
         (union_check_regexes, union_check_message),
@@ -314,6 +357,11 @@ def rewrite_check_message(message):
                     unhandled += " " + " ".join(groups["after"].split())
                 code_match = mypy_error_code_regex.search(message)
                 return new_message.format(unhandled=unhandled) + ("  " + code_match.group(0).strip() if code_match else "")
+    for regex in never_matches_regexes:
+        match = regex.match(first_line) or regex.match(message)
+        if match:
+            code_match = mypy_error_code_regex.search(message)
+            return never_matches_message.format(cls=match.group("cls")) + ("  " + code_match.group(0).strip() if code_match else "")
     return None
 
 
@@ -340,6 +388,8 @@ def clean_message(message):
     Pyright messages can have more lines that explain the first; a rewritten exhaustiveness check
     replaces them all, since they only explain the internals. Anything that isn't recognized is left as-is."""
     message = add_union_attr_hint(message)
+    for hint_regex, coconut_hint in tuple_type_hints:
+        message = hint_regex.sub(coconut_hint, message)
     if not mentions_internals(message) and "@base" not in message and "match_must_" not in message and "._coconut_op_" not in message:
         return message
 

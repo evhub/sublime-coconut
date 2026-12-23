@@ -214,3 +214,9 @@ def coconut_has_case_data():
     except ImportError:
         return False
     return hasattr(constants, "union_base_prefix") or hasattr(constants, "case_data_base_prefix")
+
+
+def coconut_compiles(code):
+    """Whether the installed Coconut can compile the given code (as a way to tell whether it has some syntax)."""
+    from coconut_ls.compiler import compile_coconut
+    return not any(diag["severity"] == 1 for diag in compile_coconut(code)["diagnostics"])
