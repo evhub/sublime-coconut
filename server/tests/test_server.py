@@ -588,6 +588,16 @@ def test_mypy_unchecked_annotations(tmp_path):
     assert [line for line, _ in found] == [7] and "untyped functions are not checked" in found[0][1], found
 
 
+def test_mypy_ignore_comment_notes(tmp_path):
+    # mypy's notes that a type: ignore comment doesn't cover the error on its line are only shown for the comments in the
+    #  Coconut code, not for those that Coconut puts on the methods that it compiles
+    pytest.importorskip("mypy")
+    text = "data Wrong(x: int):\n    def __add__(self, other: Undefined) -> int = 1\ny: int = undefined  # type: ignore[misc]\n"
+    found = check_types(tmp_path, "mypy", "ignored.coco", text)
+    assert {line for line, message in found if "Undefined" in message or "undefined" in message} == {1, 2}, found
+    assert [line for line, message in found if "not covered by" in message] == [2], found
+
+
 def test_utf16_positions(client, project):
     # columns are UTF-16 code units in LSP; the emoji takes two of them
     text = 'foo = 1\nprint("\U0001F600", foo)\n'

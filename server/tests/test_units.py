@@ -368,6 +368,17 @@ def test_unchecked_annotation_notes():
     assert shown == [(4, note)], shown
 
 
+def test_ignore_comment_notes():
+    # MyPy's notes that a type: ignore comment doesn't cover the error on its line aren't shown for the comments that
+    #  Coconut puts on the definitions of methods, but are for the same comments anywhere else, and for any others
+    from coconut_ls.typecheck_messages import is_internal_note
+    for codes, is_own in (("misc", True), ("override, unused-ignore", True), ("override", False), ("arg-type, misc", False)):
+        note = 'Error code "arg-type" not covered by "type: ignore[' + codes + ']" comment'
+        for line, on_method in (("    def f(self: U) -> int:  #1", True), ("    @overload  #1", True), ("    y = f(1)  #1", False)):
+            assert is_internal_note(note, [line], 0) is (is_own and on_method), (codes, line)
+        assert not is_internal_note(note, ["def f(x): pass"], 1)
+
+
 def test_unneeded_ignore_reports():
     # Coconut's generated code (including the header) has type: ignore and pyright: ignore comments of its own,
     #  which aren't always needed, so only reports of comments in the Coconut code are shown, and then only if
