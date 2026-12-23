@@ -39,8 +39,8 @@ def formatter_has_line_length():
     return True
 
 
-LONG_LINE = "result = some_function(argument_number_one, argument_number_two, argument_number_three, x)\n"
-LONG_LINE_SPLIT = "result = some_function(\n    argument_number_one, argument_number_two, argument_number_three, x\n)\n"
+LONG_LINE = "value = some_function(argument_number_one, argument_number_two, argument_number_three, x)\n"
+LONG_LINE_SPLIT = "value = some_function(\n    argument_number_one, argument_number_two, argument_number_three, x\n)\n"
 
 
 @pytest.fixture(scope="module")
@@ -167,10 +167,10 @@ def test_mcp_format(mcp, tmp_path):
 def test_mcp_format_line_length(mcp, tmp_path):
     long_path = tmp_path / "long_line.coco"
     long_path.write_text(LONG_LINE)
-    # lines are split when they're longer than 120 characters by default
+    # lines shorter than the default line length (90, or 120 in Coconut v3.4.0) are left alone
     text, err = tool(mcp, "coconut_format", path=str(long_path))
     assert not err and long_path.read_text() == LONG_LINE, (text, long_path.read_text())
-    # or than the line-length in the project's [tool.coconut] configuration
+    # but not ones as long as the line-length in the project's [tool.coconut] configuration
     (tmp_path / "pyproject.toml").write_text("[tool.coconut]\nline-length = 88\n")
     text, err = tool(mcp, "coconut_format", code=LONG_LINE, path=str(long_path))
     assert not err and text == LONG_LINE_SPLIT, text

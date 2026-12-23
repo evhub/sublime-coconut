@@ -59,8 +59,8 @@ def formatter_has_line_ranges():
     return True
 
 
-LONG_LINE = "result = some_function(argument_number_one, argument_number_two, argument_number_three, x)\n"
-LONG_LINE_SPLIT = "result = some_function(\n    argument_number_one, argument_number_two, argument_number_three, x\n)\n"
+LONG_LINE = "value = some_function(argument_number_one, argument_number_two, argument_number_three, x)\n"
+LONG_LINE_SPLIT = "value = some_function(\n    argument_number_one, argument_number_two, argument_number_three, x\n)\n"
 
 
 def pos(text, line, needle, offset=0, nth=0):
@@ -634,10 +634,10 @@ def test_formatting(client, project):
 @pytest.mark.skipif(not formatter_has_line_length(), reason="needs a version of Coconut whose formatter has a configurable line length")
 def test_formatting_line_length(client, project):
     options = {"tabSize": 4, "insertSpaces": True}
-    # lines are split when they're longer than 120 characters by default
+    # lines shorter than the default line length (90, or 120 in Coconut v3.4.0) are left alone
     uri = client.open(os.path.join(project, "long_line.coco"), LONG_LINE)
     assert client.request("textDocument/formatting", {"textDocument": td(uri), "options": options}, timeout=120) == []
-    # or than the line-length in the project's [tool.coconut] configuration
+    # but not ones as long as the line-length in the project's [tool.coconut] configuration
     sub_project = os.path.join(project, "short_lines")
     os.mkdir(sub_project)
     with open(os.path.join(sub_project, "pyproject.toml"), "w") as config_file:
