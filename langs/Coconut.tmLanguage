@@ -187,6 +187,10 @@
 			<key>patterns</key>
 			<array>
 				<dict>
+					<key>include</key>
+					<string>#type_keyword</string>
+				</dict>
+				<dict>
 					<key>match</key>
 					<string>\bfrom\b</string>
 					<key>name</key>
@@ -200,7 +204,7 @@
 		</dict>
 		<dict>
 			<key>begin</key>
-			<string>^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?:(final)\s+)?(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\()</string>
+			<string>^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?:(final)\s+)?(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\((?![^()]*;))</string>
 			<key>beginCaptures</key>
 			<dict>
 				<key>1</key>
@@ -352,6 +356,10 @@
 			</dict>
 			<key>match</key>
 			<string>^\s*:?(union)(?=\s+(?!(?:and|as|async|else|for|from|if|in|is|matches|not|or)\b)[a-zA-Z_])</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#type_keyword</string>
 		</dict>
 		<dict>
 			<key>include</key>
@@ -3426,6 +3434,19 @@
 			<string>\$(\$|[a-zA-Z_]\w*|{[a-zA-Z_]\w*})</string>
 			<key>name</key>
 			<string>string.interpolated.template.coconut</string>
+		</dict>
+		<key>type_keyword</key>
+		<dict>
+			<key>captures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+			</dict>
+			<key>match</key>
+			<string>(?:(?&lt;=[=(,]:)|(?&lt;=[=(,]\s:)|(?&lt;=return\s:)|(?&lt;!\\|\.)(?=\btype\s*(?:["\']|\((?:[^()]|\([^()]*\))*\)\s*-&gt;|\((?:[^();]|\([^()]*\))*;|\\?(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not|or|then|where)\b)(?!\d)\w)))\b(type)\b</string>
 		</dict>
 	</dict>
 	<key>scopeName</key>
