@@ -59,6 +59,19 @@ syntax['foldingStopMarker'] = r'^\s*$|^\s*\}|^\s*\]|^\s*\)|^\s*"""\s*$'
 #  expression on a line of its own like union in xs (so it can't be followed by a keyword that can follow a name)
 union_keyword = r':?(union)(?=\s+(?!(?:and|as|async|else|for|from|if|in|is|matches|not|or)\b)[a-zA-Z_])'
 
+# type is an ordinary name (the built-in), except at the start of a type statement (type X = ...) or a type expression
+#  (type int?), which it only is where what's after it couldn't come after a name (so not in type(x), type [x], or
+#  type in xs), or after a : that can't start a slice or an annotation, as in = :type (+)
+type_keyword = (
+    r'(?:(?<=[=(,]:)|(?<=[=(,]\s:)|(?<=return\s:)|'
+    r'(?<!\\|\.)(?=\btype\s*(?:'
+    r'["\']|'
+    r'\((?:[^()]|\([^()]*\))*\)\s*->|'
+    r'\((?:[^();]|\([^()]*\))*;|'
+    r'\\?(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not|or|then|where)\b)(?!\d)\w'
+    r')))\b(type)\b'
+)
+
 # Language ID
 syntax['uuid'] = '7da2bcb1-621d-43b0-a187-c42d158b22ed'
 
@@ -121,6 +134,8 @@ syntax['patterns'].update({
             },
             'patterns':
             [
+                # (the type in class Name(Base[type T]))
+                {'include': '#type_keyword'},
                 # (the from in data Name(fields) from Base: or union Name[T] from Base:)
                 {
                     'name' : 'storage.type.class.{SCOPE}',
@@ -142,7 +157,7 @@ syntax['patterns'].update({
         0x0120:
         {
             'name' : 'meta.function.{SCOPE}',
-            'begin': r'^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?:(final)\s+)?(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\()',
+            'begin': r'^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?:(final)\s+)?(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\((?![^()]*;))',
             'beginCaptures':
             {
                 1: {'name': 'storage.modifier.coroutine.{SCOPE}'},
@@ -202,6 +217,12 @@ syntax['patterns'].update({
             }
         },
 
+        # (before the rule for type as a built-in)
+        0x0192:
+        {
+            'include': '#type_keyword'
+        },
+
 
 #-- BUILTINS ------------------------------------------------------------------#
         # ALL ARE COMMON
@@ -229,7 +250,14 @@ syntax['repository'].update({
         # ALL ARE COMMON
 
 #-- CLASS ---------------------------------------------------------------------#
-        # ALL ARE COMMON
+        'type_keyword':
+        {
+            'match': type_keyword,
+            'captures':
+            {
+                1: {'name': 'storage.type.class.{SCOPE}'}
+            }
+        },
 
 #-- FUNCTION ------------------------------------------------------------------#
         # ALL ARE COMMON

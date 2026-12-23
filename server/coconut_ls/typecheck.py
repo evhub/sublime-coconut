@@ -14,7 +14,7 @@ from . import python_module_argv
 from .compiler import SEVERITY_ERROR, SEVERITY_WARNING, SEVERITY_INFORMATION, make_range
 from .environment import find_environment, environment_python
 from .sourcemap import CompiledDocument
-from .typecheck_messages import clean_message, is_internal_annotation_note, mentions_internals, unused_ignore_comment_regex
+from .typecheck_messages import clean_message, is_internal_note, mentions_internals, unused_ignore_comment_regex
 
 try:
     from coconut.constants import pyright_config_file, extra_pyright_args
@@ -352,7 +352,7 @@ def parse_mypy_output(output, target, source, compiled, cwd=None):
         if mentions_internals(message):
             continue
         cline = int(m.group("line")) - 1
-        if is_internal_annotation_note(message, doc.compiled_lines, cline):
+        if is_internal_note(message, doc.compiled_lines, cline):
             continue
         col = int(m.group("col")) - 1 if m.group("col") else None
         mapped = doc.compiled_to_source(cline, col)

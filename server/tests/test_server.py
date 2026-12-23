@@ -7,8 +7,8 @@ import textwrap
 import pytest
 
 from lsp_client import (
-    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_compiles, coconut_has_case_data, coconut_has_union, make_coconut_venv,
-    make_venv, without_virtual_env,
+    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_has_case_data,
+    coconut_has_union, make_coconut_venv, make_venv, without_virtual_env,
 )
 
 MAIN = textwrap.dedent('''\
@@ -188,6 +188,28 @@ def test_unused_operator_import(client, project, name, text, start, removed):
     })
     action, = [a for a in actions if a["title"] == "Remove unused import of operator '$$'"]
     assert apply_edits(text, action["edit"]["changes"][uri]) == removed
+
+
+def test_strict_errors(project):
+    # everything that --strict gives an error for is reported as a warning, once each, and the code is still compiled
+    client = LspClient(project, init_options={"strict": True})
+    try:
+        uri = client.open(os.path.join(project, "strict.coco"), "f = lambda: 1\ng = lambda: 2\nh = u'a'\nimport os\n")
+        diags = client.diagnostics(uri)
+        assert all(d["severity"] == 2 for d in diags), diags
+        # (versions of Coconut that can't collect all of the errors only say what the first one is, so what's after it is
+        #  only reported if it's also a warning without --strict, which a Python-style lambda isn't)
+        lines = [0, 1, 2, 3] if coconut_collects_strict_errors() else [0, 2, 3]
+        assert sorted(d["range"]["start"]["line"] for d in diags) == lines, diags
+        assert "Python-style lambda" in diags[0]["message"] and diags[0]["range"] == {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 13}}, diags
+        result = client.request("textDocument/hover", {"textDocument": td(uri), "position": {"line": 2, "character": 0}})
+        assert "h" in result["contents"]["value"], result
+        # (even with a syntax error after them)
+        uri = client.open(os.path.join(project, "strict_broken.coco"), "f = lambda: 1\ng = 1 +* 2\n")
+        diags = client.diagnostics(uri)
+        assert sorted((d["range"]["start"]["line"], d["severity"]) for d in diags) == [(0, 2), (1, 1)], diags
+    finally:
+        client.close()
 
 
 def test_hover_user_function(client, main_uri):
@@ -564,6 +586,16 @@ def test_mypy_unchecked_annotations(tmp_path):
     text = "from collections import UserDict, OrderedDict\ndef f(x):\n    match x:\n        case UserDict():\n            return 1\n        case OrderedDict():\n            return 2\n    y: int = x\n    return y\n"
     found = check_types(tmp_path, "mypy", "unchecked.coco", text)
     assert [line for line, _ in found] == [7] and "untyped functions are not checked" in found[0][1], found
+
+
+def test_mypy_ignore_comment_notes(tmp_path):
+    # mypy's notes that a type: ignore comment doesn't cover the error on its line are only shown for the comments in the
+    #  Coconut code, not for those that Coconut puts on the methods that it compiles
+    pytest.importorskip("mypy")
+    text = "data Wrong(x: int):\n    def __add__(self, other: Undefined) -> int = 1\ny: int = undefined  # type: ignore[misc]\n"
+    found = check_types(tmp_path, "mypy", "ignored.coco", text)
+    assert {line for line, message in found if "Undefined" in message or "undefined" in message} == {1, 2}, found
+    assert [line for line, message in found if "not covered by" in message] == [2], found
 
 
 def test_utf16_positions(client, project):

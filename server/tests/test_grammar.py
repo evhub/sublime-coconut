@@ -137,6 +137,75 @@ def test_union_name_not_highlighted(grammar, line):
         assert m.span() not in spans, line
 
 
+@pytest.mark.parametrize("line", [
+    # type expressions
+    "x = type int?",
+    "x = cast(type int?, x)",
+    "    type int?,",
+    "    type (int; str),",
+    "x = type (int; str)",
+    "x = type (int) -> str",
+    "x = type ((int; str), () -> int) -> str",
+    "x = type 'T'",
+    "[type t? for t in types]",
+    "x = :type (+)",
+    "x = cast(:type (int -> str)[], x)",
+    "return :type (+)",
+    "class A(Box[type () -> int])",
+    "class A(Box[type () -> int]):",
+    "class Node(Box[type Node?]): pass",
+    "class A(Box[(:type (+))])",
+    "data D(x: int) from Box[type D?]",
+    # type statements
+    "type X = int?",
+    "type X[T] = T?",
+])
+def test_type_keyword_highlighted(grammar, line):
+    start = line.index("type")
+    assert (start, start + len("type")) in class_keyword_spans(grammar, line), line
+
+
+@pytest.mark.parametrize("line", [
+    # type is an ordinary name (the built-in) wherever what comes after it could come after any other name
+    "type(x)",
+    "y = type (x)",
+    "y = type(x).__name__",
+    "y = type (f(x), {}) - (1)",
+    "x.type",
+    "x.type = y",
+    "f(type=1)",
+    "f(x, type = 1)",
+    "type = 5",
+    "type: int = 5",
+    "\\type = 5",
+    "isinstance(type, type)",
+    "type [0]",
+    "arr[:type(x)]",
+    "arr[1:type]",
+    "type in xs",
+    "type is int",
+    "type not in xs",
+    "x if type else type or y",
+    "[type for type in xs if type and x]",
+    "[type async for type in xs]",
+    "type matches [_]",
+    "from x import type as t",
+    "raise type from err",
+    "type |> f",
+    "def f(type, x: type = int):",
+    "def type(x):",
+    "class Meta(type):",
+    "class Meta(type, Base):",
+    "class type(Base):",
+    "my_type x",
+    "typed x",
+])
+def test_type_name_not_highlighted(grammar, line):
+    spans = class_keyword_spans(grammar, line)
+    for m in re.finditer(r"type", line):
+        assert m.span() not in spans, line
+
+
 def test_union_body_highlighted(grammar):
     # the with: block of a union is highlighted like any other with
     line = "    with:"

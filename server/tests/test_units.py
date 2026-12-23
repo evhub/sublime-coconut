@@ -64,6 +64,22 @@ def test_repair_source():
     assert compile_coconut(repaired)["compiled"] is not None
 
 
+def test_strict_errors_with_older_coconut(monkeypatch):
+    # versions of Coconut whose collect_warnings can't collect the errors that --strict gives (or that don't have it) raise
+    #  the first one instead, in which case the code is compiled again without --strict, without repeating anything
+    monkeypatch.setattr("coconut.api.collect_warnings", lambda: None, raising=False)
+    code = "import os\nx = u'a'\n"
+    result = compile_coconut(code, {"strict": True})
+    assert result["compiled"] is not None
+    assert sorted(d["range"]["start"]["line"] for d in result["diagnostics"]) == [0, 1], result
+    assert result["diagnostics"][0]["code"] == "CoconutStyleError" and all(d["severity"] == 2 for d in result["diagnostics"]), result
+    # (and Coconut shows its own warnings again afterwards)
+    from coconut.terminal import logger
+    assert "warn_err" not in vars(logger)
+    monkeypatch.undo()
+    assert sorted(d["range"]["start"]["line"] for d in compile_coconut(code, {"strict": True})["diagnostics"]) == [0, 1]
+
+
 def test_docs():
     assert docs.lookup("fmap")["url"].endswith("#fmap")
     assert docs.operator_at("x |> f", 3)[0] == "|>"
@@ -96,9 +112,33 @@ def test_docs():
     assert docs.keyword_entry("    with open(f) as g:", 4, 8) != "union"
     assert docs.keyword_entry("union = {1} | {2}", 0, 5) is None
     assert docs.keyword_entry("xs.union(ys)", 3, 8) is None
+    # (type is only a keyword where what's after it couldn't come after a name)
+    for type_expr in ("type int?", "type (int; str)", "type (int) -> str", "type 'T'", "type None", ":type (+)"):
+        type_line = "x = cast(" + type_expr + ", y)"
+        assert docs.keyword_entry(type_line, type_line.index("type"), type_line.index("type") + 4) == "type", type_line
+    for type_call in ("type(y)", "type (y)", "type [y]", "type if y else z", "type is y", "type, y", "type", "y.type", "y[:type(z)]"):
+        type_line = "x = cast(" + type_call + ")"
+        assert docs.keyword_entry(type_line, type_line.index("type"), type_line.index("type") + 4) is None, type_line
     assert docs.lookup("union")["url"].endswith("#union")
     assert docs.lookup("case data")["url"].endswith("#case-data-deprecated")
-    assert docs.search("pattern matching")
+
+
+def test_docs_search():
+    # looking up one thing shows everything there is on it, including all of its subsections and examples
+    thread_map_docs = docs.format_results(docs.search("thread_map"))
+    assert "Coconut will pick a suitable _max\\_workers_" in thread_map_docs and "\n..." not in thread_map_docs, thread_map_docs
+    assert "\nprocess_map(pow$(2), range(100))" in thread_map_docs and "\nthread_map(get_data_for_user" in thread_map_docs, thread_map_docs
+    assert "\n##### Syntax Specification\n" in docs.format_results(docs.search("match"))
+    # (but searching for something shows only the start of each thing that mentions it, starting with what mentions it the most)
+    assert sorted(key for key, _ in docs.search("max_workers")) == ["collectby", "process_map", "starmap"]
+    max_workers_docs = docs.format_results(docs.search("max_workers"))
+    assert '\n\n... (look up "process_map" to see the rest)\n' in max_workers_docs, max_workers_docs
+    assert sorted(key for key, _ in docs.search("tail recursion")[:2]) == ["recursive", "tco"]
+    # (and editors show even less)
+    hover_docs = docs.format_entry(docs.lookup("match"), max_chars=600)
+    assert "\n\n...\n\nExample:\n" in hover_docs and hover_docs.endswith("\n3 |> factorial |> print\n\n...\n```\n\n[Coconut documentation](" + docs.lookup("match")["url"] + ")"), hover_docs
+    long_entry = {"title": "t", "url": "u", "description": "a\n\n##### b\n\n" + "c" * 20}
+    assert docs.format_entry(long_entry, max_chars=20) == "**Coconut: t**\n\na\n\n...\n\n[Coconut documentation](u)"
 
 
 def test_scan_union_symbols():
@@ -350,6 +390,17 @@ def test_unchecked_annotation_notes():
     output = "\n".join(target + ":" + str(line) + ":5: note: " + note + "  [annotation-unchecked]" for line in (3, 4))
     shown = [(d["range"]["start"]["line"], d["message"]) for d in parse_mypy_output(output, target, source, compiled)]
     assert shown == [(4, note)], shown
+
+
+def test_ignore_comment_notes():
+    # MyPy's notes that a type: ignore comment doesn't cover the error on its line aren't shown for the comments that
+    #  Coconut puts on the definitions of methods, but are for the same comments anywhere else, and for any others
+    from coconut_ls.typecheck_messages import is_internal_note
+    for codes, is_own in (("misc", True), ("override, unused-ignore", True), ("override", False), ("arg-type, misc", False)):
+        note = 'Error code "arg-type" not covered by "type: ignore[' + codes + ']" comment'
+        for line, on_method in (("    def f(self: U) -> int:  #1", True), ("    @overload  #1", True), ("    y = f(1)  #1", False)):
+            assert is_internal_note(note, [line], 0) is (is_own and on_method), (codes, line)
+        assert not is_internal_note(note, ["def f(x): pass"], 1)
 
 
 def test_unneeded_ignore_reports():

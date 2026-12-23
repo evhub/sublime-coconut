@@ -11,6 +11,7 @@ import re
 import sys
 import threading
 import traceback
+from contextlib import contextmanager
 
 from .sourcemap import CompiledDocument, word_occurrences
 from .uris import uri_to_path
@@ -22,6 +23,8 @@ SEVERITY_HINT = 4
 
 TAG_UNNECESSARY = 1
 TAG_DEPRECATED = 2
+
+STRICT_HINT_RE = re.compile(r"\s*\((?:remove --pure to dismiss; )?remove --strict to downgrade to a warning\)")
 
 DEFAULT_SETTINGS = {
     "target": "sys",
@@ -39,7 +42,6 @@ INCREMENTAL_MAX_LEN = 20480
 
 _coconut_lock = threading.Lock()
 _current_setup = None
-_collected_warnings = None
 
 
 # the distributions on PyPI that install the coconut package (coconut-develop is the development version)
@@ -225,19 +227,34 @@ def coconut_info():
     return info
 
 
-def _install_warning_hook():
-    """Make Coconut's logger hand us warnings instead of printing them."""
-    from coconut.terminal import logger
+def _collects_strict_errors():
+    """Whether the installed Coconut can collect all of the errors that --strict gives, rather than only raise the first."""
+    try:
+        import inspect
+        from coconut.api import collect_warnings
+        return "strict_errors" in inspect.signature(collect_warnings).parameters
+    except Exception:
+        return False
 
-    if getattr(logger, "_coconut_ls_hooked", False):
-        return
 
-    def warn_err(warning, force=False):
-        if _collected_warnings is not None:
-            _collected_warnings.append(warning)
-
-    logger.warn_err = warn_err
-    logger._coconut_ls_hooked = True
+@contextmanager
+def _collect_warnings():
+    """Collect the warnings Coconut gives in the block into the list it yields, along with all of the errors that --strict
+    gives, which then don't stop the code from being compiled (except in Coconut 3.4.0 and earlier, which can't collect
+    those, so they raise the first one)."""
+    if _collects_strict_errors():
+        from coconut.api import collect_warnings
+        with collect_warnings(strict_errors=True) as warnings:
+            yield warnings
+    else:
+        # (even older versions have no collect_warnings at all)
+        from coconut.terminal import logger
+        warnings = []
+        logger.warn_err = lambda warning, force=False: warnings.append(warning)
+        try:
+            yield warnings
+        finally:
+            del logger.warn_err
 
 
 def _set_incremental(code):
@@ -394,7 +411,6 @@ def _err_to_diagnostic(err, source_lines, severity):
 
 def compile_coconut(code, settings=None):
     """Compile code; returns {"compiled": str or None, "diagnostics": [...], "info": {...}}."""
-    global _collected_warnings
     settings = dict(DEFAULT_SETTINGS, **(settings or {}))
     source_lines = code.splitlines()
     diagnostics = []
@@ -409,16 +425,15 @@ def compile_coconut(code, settings=None):
             "fatal": _unavailable_error(err),
         }
 
-    with _coconut_lock:
-        _install_warning_hook()
-        warnings = _collected_warnings = []
+    # (in strict mode, the style errors are reported as warnings, and the code is still compiled)
+    with _coconut_lock, _collect_warnings() as warnings:
         try:
             try:
                 _setup(settings)
                 _set_incremental(code)
                 compiled = parse(code, "sys")
             except CoconutStyleError as err:
-                # in strict mode, report the style error as a warning and still compile normally
+                # (only raised by versions of Coconut that can't collect them all; see _collect_warnings)
                 diagnostics.append(_err_to_diagnostic(err, source_lines, SEVERITY_WARNING))
                 _setup(dict(settings, strict=False))
                 try:
@@ -438,10 +453,12 @@ def compile_coconut(code, settings=None):
                 "message": "internal Coconut compiler error: {t}: {e}".format(t=type(err).__name__, e=err),
             })
             traceback.print_exc(file=sys.stderr)
-        finally:
-            _collected_warnings = None
 
-    seen = set()
+    # with those versions, a --strict style error is reported once from the strict compile and again as a
+    #  warning from the non-strict recompile, so dedupe ignoring --strict's hint
+    def dedupe_key(diag):
+        return (STRICT_HINT_RE.sub("", diag["message"]), diag["range"]["start"]["line"])
+    seen = set(dedupe_key(diag) for diag in diagnostics)
     exported = None
     for warning in warnings:
         diag = _err_to_diagnostic(warning, source_lines, SEVERITY_WARNING)
@@ -454,7 +471,7 @@ def compile_coconut(code, settings=None):
                 exported = _all_names(compiled)
             if name in exported or (0 <= line < len(source_lines) and _is_reexport(name, source_lines[line])):
                 continue
-        key = (diag["message"], diag["range"]["start"]["line"])
+        key = dedupe_key(diag)
         if key not in seen:
             seen.add(key)
             diagnostics.append(diag)
@@ -538,18 +555,11 @@ def format_document(code, path=None, line_ranges=None):
         else:
             if line_length is not None:
                 kwargs["line_length"] = line_length
-    with _coconut_lock:
-        # (the formatter collects the warnings from the compiles it does itself, which the hook
-        #  from _install_warning_hook would take instead, so it's removed while formatting)
-        hook = logger.__dict__.pop("warn_err", None)
+    with _coconut_lock, logger.collect_warnings() as warnings:
         try:
-            with logger.collect_warnings() as warnings:
-                formatted = format_code(code, **kwargs)
+            formatted = format_code(code, **kwargs)
         except CoconutException as err:
             return {"error": str(err).split("\n", 1)[0]}
-        finally:
-            if hook is not None:
-                logger.warn_err = hook
     return {"formatted": formatted, "warnings": config_warnings + [str(warning).split("\n", 1)[0] for warning in warnings]}
 
 
