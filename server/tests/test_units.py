@@ -64,6 +64,22 @@ def test_repair_source():
     assert compile_coconut(repaired)["compiled"] is not None
 
 
+def test_strict_errors_with_older_coconut(monkeypatch):
+    # versions of Coconut whose collect_warnings can't collect the errors that --strict gives (or that don't have it) raise
+    #  the first one instead, in which case the code is compiled again without --strict, without repeating anything
+    monkeypatch.setattr("coconut.api.collect_warnings", lambda: None, raising=False)
+    code = "import os\nx = u'a'\n"
+    result = compile_coconut(code, {"strict": True})
+    assert result["compiled"] is not None
+    assert sorted(d["range"]["start"]["line"] for d in result["diagnostics"]) == [0, 1], result
+    assert result["diagnostics"][0]["code"] == "CoconutStyleError" and all(d["severity"] == 2 for d in result["diagnostics"]), result
+    # (and Coconut shows its own warnings again afterwards)
+    from coconut.terminal import logger
+    assert "warn_err" not in vars(logger)
+    monkeypatch.undo()
+    assert sorted(d["range"]["start"]["line"] for d in compile_coconut(code, {"strict": True})["diagnostics"]) == [0, 1]
+
+
 def test_docs():
     assert docs.lookup("fmap")["url"].endswith("#fmap")
     assert docs.operator_at("x |> f", 3)[0] == "|>"

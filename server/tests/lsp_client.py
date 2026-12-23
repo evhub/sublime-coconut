@@ -216,6 +216,15 @@ def coconut_has_case_data():
     return hasattr(constants, "union_base_prefix") or hasattr(constants, "case_data_base_prefix")
 
 
+def coconut_collects_strict_errors():
+    """Whether the installed Coconut can collect all of the errors that --strict gives (after Coconut 3.4.0)."""
+    try:
+        from coconut.exceptions import CoconutSyntaxError
+    except ImportError:
+        return False
+    return hasattr(CoconutSyntaxError, "other_errors")
+
+
 def coconut_compiles(code):
     """Whether the installed Coconut can compile the given code (as a way to tell whether it has some syntax)."""
     from coconut_ls.compiler import compile_coconut
