@@ -170,6 +170,26 @@ def test_lint_diagnostics(client, project):
         assert any(a["title"] == "Suppress with # NOQA" for a in actions)
 
 
+@pytest.mark.parametrize("name, text, start, removed", [
+    ("operator_import.coco", "from ops import operator $$  # dollars\nx = 1\n", 16, "x = 1\n"),
+    ("operator_list_import.coco", "from ops import operator %%, operator $$, y  # dollars\nx = y %% 1\n", 29, "from ops import operator %%, y  # dollars\nx = y %% 1\n"),
+], ids=["alone", "in_list"])
+def test_unused_operator_import(client, project, name, text, start, removed):
+    # an unused import of a custom operator has a quick fix that removes just the 'operator <op>' that imports it
+    uri = client.open(os.path.join(project, name), text)
+    diags = [d for d in client.diagnostics(uri) if "unused import of custom operator" in d["message"]]
+    if not diags:
+        pytest.skip("the installed Coconut doesn't warn about unused operators, or only allows importing one per line")
+    diag, = diags
+    assert diag["range"] == {"start": {"line": 0, "character": start}, "end": {"line": 0, "character": start + len("operator $$")}}, diag
+    assert "'$$'" in diag["message"] and diag["tags"] == [1], diag
+    actions = client.request("textDocument/codeAction", {
+        "textDocument": td(uri), "range": diag["range"], "context": {"diagnostics": [diag]},
+    })
+    action, = [a for a in actions if a["title"] == "Remove unused import of operator '$$'"]
+    assert apply_edits(text, action["edit"]["changes"][uri]) == removed
+
+
 def test_hover_user_function(client, main_uri):
     result = client.request("textDocument/hover", {"textDocument": td(main_uri), "position": pos(MAIN, 13, "norm")})
     assert "norm" in result["contents"]["value"]
