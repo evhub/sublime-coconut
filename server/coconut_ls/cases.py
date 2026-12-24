@@ -11,6 +11,11 @@ A copy of Coconut's coconut/lsp/cases.py.
 import re
 from collections import namedtuple
 
+try:
+    from coconut.constants import all_builtins, unshadow_checked_builtins
+except Exception:  # (Coconut may not be installed in this interpreter)
+    all_builtins = unshadow_checked_builtins = ()
+
 from .resolve import (
     Class,
     External,
@@ -1187,7 +1192,7 @@ class CaseWriter(object):
             count += 1
             candidate = name + ("_" if name[-1:].isdigit() else "") + str(count)
         taken.append(candidate)
-        return candidate
+        return ("\\" if candidate in all_builtins and candidate not in unshadow_checked_builtins else "") + candidate
 
     def is_used(self, name):
         """Whether binding a name in a new case could change what it is somewhere else."""
