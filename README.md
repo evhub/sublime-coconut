@@ -57,7 +57,7 @@ The language server runs with the interpreter selected in the [Python extension]
 | `coconut.strict` | `false` | Coconut's `--strict` style checks |
 | `coconut.cells.codeLens` | `true` | Show Run Cell and Run Above/Below links on `# %%` lines |
 | `coconut.languageServer.enabled` | `true` | Start the language server |
-| `coconut.languageServer.server` | `"auto"` | `"auto"`: Coconut's own `coconut --lsp` if the installed Coconut has it, else the bundled server; or `"coconut"` / `"bundled"` (see [below](#which-language-server-runs)) |
+| `coconut.languageServer.server` | `"auto"` | `"auto"`: the newer of Coconut's own `coconut --lsp`, if the installed Coconut has it, and the bundled server; or `"coconut"` / `"bundled"` (see [below](#which-language-server-runs)) |
 | `coconut.languageServer.pythonPath` | `""` | Interpreter with Coconut installed (default: the Python extension's selection) |
 | `coconut.languageServer.lint` | `true` | Lint compiled code with pyflakes |
 | `coconut.languageServer.pyright` | `"auto"` | Type-check with Pyright on open/save: `"auto"` (whenever Pyright is installed: `pip install pyright`), `true`, or `false` |
@@ -156,7 +156,7 @@ Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the languag
 
 ## Which language server runs
 
-Coconut's development version includes its own language server, `coconut --lsp`: from `coconut-develop` 3.2.0.post0.dev20 on, it's this repository's language server, merged into Coconut and versioned with the compiler (install it with `pip install -U "coconut-develop[lsp]"`; it runs on Python 3.8+). The editor packages and the launcher (`server/coconut_language_server.py`) use it automatically whenever the installed Coconut has it, and otherwise fall back to the language server bundled here, so released versions of Coconut get full support too. Earlier development versions had a more limited `coconut --lsp`, so the bundled server is preferred over those. To choose explicitly, set `coconut.languageServer.server` in VS Code to `"coconut"` or `"bundled"`, or pass `--server coconut|bundled` to the launcher.
+Coconut has its own language server, `coconut --lsp`, which is this repository's language server, merged into Coconut and versioned with the compiler (install it with `pip install -U "coconut[lsp]"`; it runs on Python 3.8+). The editor packages and the launcher (`server/coconut_language_server.py`) use whichever is newer: Coconut's own, or the one that's bundled here, which gets the same changes. So you always get the newest features with the released versions of Coconut, and the server that goes with the compiler with new development versions. To choose explicitly, set `coconut.languageServer.server` in VS Code to `"coconut"` or `"bundled"`, or pass `--server coconut|bundled` to the launcher.
 
 ## How the bundled language server works
 

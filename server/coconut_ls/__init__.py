@@ -11,6 +11,10 @@ import sys
 
 __version__ = "0.1.0"
 
+# the version of Coconut whose own language server ('coconut --lsp') this one does the same as, which is preferred over those of
+#  older versions (has to be updated along with the changelog whenever changes are copied over from Coconut)
+COCONUT_VERSION = "3.4.0-post_dev50"
+
 # python -m <module> puts the current directory first on sys.path, so a module there with the same name as
 #  the one being run (or as anything it imports, like coconut) would be imported instead; this is run with
 #  python -c (which puts the current directory first on sys.path as '') to run a module like -m does but

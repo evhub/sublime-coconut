@@ -96,8 +96,8 @@ async function getServerCommand() {
         return command.map((part) => expandVariables(part, activeResource()));
     }
     const python = await getPython(activeResource());
-    // the launcher runs Coconut's own server (coconut --lsp) when the installed Coconut has one,
-    // and otherwise the language server bundled with this extension
+    // the launcher runs the newer of Coconut's own server (coconut --lsp), if the installed Coconut has
+    // one, and the language server bundled with this extension
     return [python, bundledEntryPoint(), "--server", config().get("languageServer.server", "auto")];
 }
 

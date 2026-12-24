@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
 
-(Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does the same from the next version of `coconut-develop` on.)
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev50 on.)
 
+- With `coconut.languageServer.server` at its default of `"auto"`, the extension now runs the newer of Coconut's own language server and the bundled one, rather than Coconut's own whenever the installed Coconut has it. Before, everything that's new in 2.8.5 to 2.8.8 (such as the much better go to definition) was only used with a new enough `coconut-develop`, and not with Coconut 3.4.0.
 - New: adding the cases that a `match` block or `case def` is missing (such as the variants of a `union` or the members of an enum that it doesn't handle). It's a refactoring wherever something is definitely missing, even without type checking, and a quick fix for type checkers' errors about it. The new cases raise a `NotImplementedError` until they're filled in. The CLI and MCP server have it too, as `missing-cases` and `coconut_missing_cases`.
 - New: quick fixes that import undefined names from the standard library or from other files in the workspace.
 - New: semantic highlighting, which colors names by what they are (parameters, fields, unions, type parameters, built-ins, ...), and words like `data`, `match`, and `type` as keywords only where they are.

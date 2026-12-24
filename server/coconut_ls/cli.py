@@ -21,9 +21,10 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 
-from . import __version__
+from . import COCONUT_VERSION, __version__
 
 SEVERITY_NAMES = {1: "error", 2: "warning", 3: "info", 4: "hint"}
 
@@ -206,8 +207,8 @@ def make_parser():
     parser.add_argument(
         "--server", choices=("auto", "coconut", "bundled"), default=os.environ.get("COCONUT_LS_SERVER") or "auto",
         help="which language server to run: Coconut's own ('coconut --lsp', from coconut[lsp]), this bundled one, "
-        "or auto (the default): Coconut's own when the installed Coconut has the full-featured one (coconut-develop "
-        "3.2.0.post0.dev20+), else the bundled one",
+        "or auto (the default): Coconut's own when the installed Coconut has one that's at least as new as the bundled "
+        "one (which is from Coconut " + COCONUT_VERSION + "), else the bundled one",
     )
     sub = parser.add_subparsers(dest="command")
 
@@ -332,18 +333,26 @@ def main(argv=None):
         return 2
 
 
-def coconut_lsp_main(require_full=True, errors=None):
+class OlderServer(Exception):
+    """What makes Coconut's own language server unavailable if it's older than the bundled one."""
+
+
+def version_key(version):
+    """What to compare versions of Coconut by, which look like 3.4.0, 3.4.0-post_dev50 (after 3.4.0), or 4.0.0-a_dev1 (before 4.0.0)."""
+    release, stage, develop = re.match(r"([\d.]+)(?:-(a|post)_dev(\d+))?", version).groups()
+    return [int(part) for part in release.strip(".").split(".")], {"a": -1, None: 0, "post": 1}[stage], int(develop or 0)
+
+
+def coconut_lsp_main(require_newer=True, errors=None):
     """Coconut's own language server entry point ('coconut --lsp'), or None if unavailable (then appending the
     exception that made it unavailable to errors, if given).
 
-    With require_full, only the full-featured server merged into Coconut (coconut-develop 3.2.0.post0.dev20
-    and later) counts: the earlier pygls-based 'coconut --lsp' does less than the bundled server. It also has to
-    be a version that keeps the workspace off of sys.path in the processes it starts (as python_module_argv
-    does), since earlier ones start them with python -m in the workspace."""
+    With require_newer, it only counts if it's at least as new as the bundled server."""
     try:
-        if require_full:
-            import coconut.lsp.mcp  # noqa: F401 (only exists in the full-featured server)
-            from coconut.util import python_module_argv  # noqa: F401 (only exists in versions that launch safely)
+        if require_newer:
+            from coconut.root import VERSION
+            if version_key(VERSION) < version_key(COCONUT_VERSION):
+                raise OlderServer(VERSION)
         from coconut.lsp.server import main as coconut_lsp
     except Exception as err:  # not installed, too old a Coconut, or (for older Coconut versions) a missing dependency
         if errors is not None:
@@ -353,31 +362,31 @@ def coconut_lsp_main(require_full=True, errors=None):
 
 
 # what importing the parts of Coconut that coconut_lsp_main needs fails with when the installed Coconut doesn't have them
-_NOT_IN_OLDER_COCONUT = ("coconut.lsp", "coconut.lsp.mcp", "coconut.lsp.server", "coconut.util")
+_NOT_IN_OLDER_COCONUT = ("coconut.lsp", "coconut.lsp.server")
 
 
 def coconut_lsp_unavailable(err):
     """(why Coconut's own language server is unavailable, how to get it or None), given the exception that
     importing it raised."""
+    if isinstance(err, OlderServer):
+        return "which is newer than the one in Coconut {v}".format(v=err), None
     from .compiler import coconut_install_command, coconut_install_info
     info = dict(coconut_install_info(err), python_executable=sys.executable)
     command = coconut_install_command(info, extras="lsp")
     if not info["coconut_installed"]:
         why = "Coconut isn't installed"
     elif isinstance(err, ImportError) and getattr(err, "name", None) in _NOT_IN_OLDER_COCONUT:
-        why = "the installed Coconut has no coconut --lsp, or only the older one from before coconut-develop 3.2.0.post0.dev20"
+        why = "the installed Coconut has no coconut --lsp"
     else:
         why = "Coconut is installed but importing its language server failed ({t}: {e})".format(t=type(err).__name__, e=err)
     return why, command
 
 
 def serve(which="auto"):
-    """Run a language server over stdio, preferring Coconut's own 'coconut --lsp' in auto mode.
-
-    The bundled server remains as a fallback for Coconut versions whose 'coconut --lsp' is missing or older."""
+    """Run a language server over stdio, which in auto mode is the newer of Coconut's own 'coconut --lsp' and the bundled one."""
     if which in ("auto", "coconut"):
         errors = []
-        coconut_lsp = coconut_lsp_main(require_full=which == "auto", errors=errors)
+        coconut_lsp = coconut_lsp_main(require_newer=which == "auto", errors=errors)
         if coconut_lsp is not None:
             sys.stderr.write("using Coconut's language server (coconut --lsp)\n")
             coconut_lsp()
