@@ -12,7 +12,8 @@ SERVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 class LspClient(object):
 
-    def __init__(self, root, init_options=None, cwd=None, env=None, python=None):
+    def __init__(self, root, init_options=None, cwd=None, env=None, python=None, capabilities=None):
+        self.requested = queue.Queue()  # the methods of the requests that the server has made
         self.proc = subprocess.Popen(
             # these tests are for the bundled server, even where 'coconut --lsp' is installed
             [python or sys.executable, SERVER, "--server", "bundled"],
@@ -38,7 +39,7 @@ class LspClient(object):
             "processId": os.getpid(),
             "rootUri": self.uri(root),
             "workspaceFolders": [{"uri": self.uri(root), "name": "root"}],
-            "capabilities": {},
+            "capabilities": capabilities or {},
             "initializationOptions": init_options or {},
         })
         self.notify("initialized", {})
@@ -74,6 +75,7 @@ class LspClient(object):
             elif "id" in msg:
                 # server -> client request: answer with null
                 self._send({"jsonrpc": "2.0", "id": msg["id"], "result": None})
+                self.requested.put(msg["method"])
             else:
                 self.notifications.put(msg)
 

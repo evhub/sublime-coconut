@@ -96,7 +96,7 @@ def tool(mcp, name, **args):
 def test_mcp_tools_list(mcp):
     names = [t["name"] for t in mcp("tools/list")["result"]["tools"]]
     assert names == ["coconut_check", "coconut_compile", "coconut_format", "coconut_docs", "coconut_hover",
-                     "coconut_definition", "coconut_references", "coconut_symbols"]
+                     "coconut_definition", "coconut_references", "coconut_symbols", "coconut_missing_cases"]
 
 
 def test_mcp_check(mcp, coco_file):

@@ -8,6 +8,7 @@
     coconut-language-server references a.coco 12 5
     coconut-language-server implementations a.coco 12 5
     coconut-language-server symbols a.coco       # outline of a file
+    coconut-language-server missing-cases src/   # what case defs and match blocks don't handle, and the cases to add
     coconut-language-server docs "|>"            # Coconut documentation for a built-in/keyword/operator
     coconut-language-server format src/ a.coco   # format files in place (--check: just list what would change)
     coconut-language-server mcp                  # run as an MCP server (for AI agents)
@@ -156,6 +157,28 @@ def diag_to_json(path, diag):
     }
 
 
+def find_missing_cases(engine, paths):
+    """Get the match blocks and case defs in some files or directories that don't handle everything they could be given, as dicts with
+    1-based positions."""
+    for path in collect_files(paths):
+        for title, lines, edits in engine.analyzer(path, wait=False).missing_cases():
+            line = min(first for first, _ in lines)
+            text = read_file(path).split("\n")[line]
+            yield {
+                "file": path,
+                "line": line + 1,
+                "column": len(text) - len(text.lstrip()) + 1,
+                "message": title.replace("Add the ", "", 1),
+                "edits": [{"line": edit[0] + 1, "column": edit[1] + 1, "text": edit[4]} for edit in edits],
+            }
+
+
+def format_missing_cases(found, path):
+    """Describe a result of find_missing_cases, given what to call the file."""
+    edits = ["(to add before line {line})\n{text}".format(**edit) if edit["column"] == 1 else "(to add at the end of line {line}){text}\n".format(**edit) for edit in found["edits"]]
+    return "{p}:{line}:{column}: {message} ".format(p=path, **found) + "".join(edits)
+
+
 def loc_to_json(loc):
     path, line, start, end = loc
     return {"file": path, "line": line + 1, "column": start + 1, "end_column": end + 1}
@@ -223,6 +246,9 @@ def make_parser():
     p = sub.add_parser("symbols", help="list the symbols defined in a file")
     p.add_argument("file")
     common(p)
+    p = sub.add_parser("missing-cases", help="list the case defs and match blocks that don't handle everything that they could be given, with the cases to add")
+    p.add_argument("paths", nargs="+", help="Coconut files or directories")
+    p.add_argument("--json", action="store_true", help="output JSON")
     p = sub.add_parser("docs", help="look up Coconut documentation for a built-in, keyword, or operator")
     p.add_argument("query", nargs="?", default=None)
     p.add_argument("--list", action="store_true", help="list all documented names")
@@ -283,6 +309,8 @@ def main(argv=None):
     try:
         if command == "check":
             return check_command(engine, args)
+        if command == "missing-cases":
+            return missing_cases_command(engine, args)
         if command == "compile":
             result, good = engine.compile(args.file)
             if result.get("fatal"):
@@ -413,6 +441,18 @@ def check_command(engine, args):
     elif not all_diags:
         print("checked {n} file{s}: no problems found".format(n=len(files), s="" if len(files) == 1 else "s"), file=sys.stderr)
     return exit_code
+
+
+def missing_cases_command(engine, args):
+    results = list(find_missing_cases(engine, args.paths))
+    if args.json:
+        print(json.dumps(results, indent=2))
+        return 0
+    for found in results:
+        sys.stdout.write(format_missing_cases(found, found["file"]))
+    if not results:
+        print("(no missing cases found)", file=sys.stderr)
+    return 0
 
 
 def position_command(engine, command, args):
