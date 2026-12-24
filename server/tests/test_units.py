@@ -239,6 +239,19 @@ def test_works_without_jedi(monkeypatch):
     assert analyzer.signature_help(0, 5) is None
 
 
+def test_source_mapping_in_multi_line_strings():
+    src = 'def f(x):\n    return """a\nb""" + x\n\ny = """\nc\nd"""\nz = f(\n    """e\nf""",\n)\n'
+    doc = CompiledDocument(src, compile_coconut(src)["compiled"])
+    # (only the last line of these statements says which line it came from, but type checkers report errors on the first one)
+    for ln, code in ((1, 'return """a'), (4, 'y = """')):
+        compiled_ln, = [i for i, line in enumerate(doc.compiled_lines) if line.strip().startswith(code)]
+        assert doc.line_map[compiled_ln] is None, doc.compiled_lines[compiled_ln]
+        src_ln, start, end = doc.compiled_to_source(compiled_ln)
+        assert src_ln == ln and src.splitlines()[ln][start:end] == code, (src_ln, start, end)
+    # (what's in the header didn't come from anywhere)
+    assert doc.compiled_to_source(5) is None
+
+
 def test_use_mypy_types_for_mypy():
     """MyPy doesn't support infer_variance, so it's left out of compiled TypeVars when type checking with MyPy."""
     from coconut_ls.compiler import _setup_accepts
