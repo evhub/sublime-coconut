@@ -2,7 +2,7 @@
 
 ## 2.8.5
 
-(Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does all of these but the first in the next version of `coconut-develop`.)
+(Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does all of these but the first from `coconut-develop` 3.4.0.post0.dev42 on.)
 
 - Go to definition and the commands like it wait for the language server while it's starting or restarting (such as right after opening the first Coconut file), where they used to say that there's no definition.
 - Go to definition finds nearly everything, and usually right away: it reads the Coconut source itself rather than looking for names in the compiled Python, so it works before a file has been compiled, while a file has errors in it, in projects that have never been compiled, and in files with any number of imports. It now finds type parameters, the names in `where` blocks, comprehensions, patterns, and the `type(...)` lines of `case def`s, keyword arguments, custom operators, and far more attributes. It goes to each case of a function with several (`addpattern def`), and to the name itself rather than to the same text elsewhere on the line.
