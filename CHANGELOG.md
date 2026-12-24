@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.6
+
+(Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does the same from `coconut-develop` 3.4.0.post0.dev43 on.)
+
+- Go to definition on an import in a package, such as `import typing_extensions`, no longer opens the package's own `__init__` file if the module is installed as a single file, isn't installed, or, when the language server runs on Python 3.8 or 3.9, is in the standard library.
+
 ## 2.8.5
 
 (Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does all of these but the first from `coconut-develop` 3.4.0.post0.dev42 on.)
