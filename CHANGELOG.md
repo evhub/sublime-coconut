@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev50 on.)
+
+- On slow computers, semantic highlighting and inlay hints that there wasn't enough time to find everything for are completed soon after, rather than only after the next edit.
+
 ## 2.9.0
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev50 on.)
