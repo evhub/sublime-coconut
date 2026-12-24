@@ -277,7 +277,8 @@ def test_definition_compiled_elsewhere(tmp_path):
     (src / "shapes.coco").write_text("data Circle(r)\n\nmatch def area(Circle(r)) = 3 * r**2\n")
     main = "import shapes_pkg.shapes as shapes\nfrom shapes_pkg.shapes import Circle, area\nprint(area(Circle(1)), shapes.area)\n"
     (src / "main.coco").write_text(main)
-    subprocess.check_call([sys.executable, "-m", "coconut", str(src), str(tmp_path / "shapes_pkg"), "--quiet", "--target", "sys"])
+    # (from there, since Coconut 3.4.0 can't compile files on a different drive on Windows)
+    subprocess.check_call([sys.executable, "-m", "coconut", src.name, "shapes_pkg", "--quiet", "--target", "sys"], cwd=str(tmp_path))
     client = LspClient(str(tmp_path))
     try:
         uri = client.open(str(src / "main.coco"), main)
