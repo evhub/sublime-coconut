@@ -6,6 +6,8 @@
 
 "use strict";
 
+const path = require("path");
+
 // the fields of a coconut/status (and of the 'info' command's output) that say where Coconut is installed: whether the
 // coconut package is there (even if importing it fails), the directory it's imported from, the installed distribution
 // that provides it ("coconut-develop", "coconut", or null, e.g. for a source checkout), and the source directory of
@@ -63,6 +65,33 @@ function pipInstallArgs(info) {
     return ["install", "--upgrade", "coconut"];
 }
 
+// how to run pip with pipArgs for an interpreter, given its installationTools (see interpreters.js) and where a virtual environment for
+// the project could be made (or null): {python (what it then installs for), commands, and problem, if there's something to ask about or
+// (without commands) nothing that can be done}
+function installationPlan(python, pipArgs, tools, venv) {
+    if (tools.managed) {
+        const problem = python + " belongs to the system, so packages can't be installed for it.";
+        if (venv === null) {
+            return { python, problem: problem + " Select the interpreter of a virtual environment instead." };
+        }
+        const venvPython = path.join(venv, ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
+        return {
+            python: venvPython,
+            problem: problem + " Create a virtual environment for this project in " + venv + " and install Coconut there?",
+            commands: tools.uv
+                ? [[tools.uv, "venv", "--allow-existing", "--python", python, venv], [tools.uv, "pip", ...pipArgs, "--python", venvPython]]
+                : [[python, "-m", "venv", venv], [venvPython, "-m", "pip", ...pipArgs]],
+        };
+    }
+    if (tools.pip) {
+        return { python, commands: [[python, "-m", "pip", ...pipArgs]] };
+    }
+    if (tools.uv) {
+        return { python, commands: [[tools.uv, "pip", ...pipArgs, "--python", python]] };
+    }
+    return { python, problem: python + " doesn't have pip to install Coconut with. Install pip or uv, or select an interpreter that has pip." };
+}
+
 // what running pipInstallArgs(info) does: {label (for a button), verb, what (it installs)}, or null if nothing
 function installAction(info) {
     if (pipInstallArgs(info) === null) {
@@ -99,11 +128,15 @@ function coconutProblem(status) {
     };
 }
 
-// the warning to show for a coconut/status without a working Coconut
-function coconutWarning(status) {
-    const message = coconutProblem(status).message;
+// the warning to show for a coconut/status without a working Coconut, given another interpreter that has Coconut, if there is one
+function coconutWarning(status, other) {
+    const message = coconutProblem(status).message.replace(/\.$/, "");
     if (status.coconut_installed) {
-        return message.replace(/\.$/, "") + ". Until it loads, Coconut files won't get errors, hover, completions, or go to definition.";
+        return message + ". Until it loads, Coconut files won't get errors, hover, completions, or go to definition."
+            + (other ? " Coconut is also installed for " + other + "." : "");
+    }
+    if (other) {
+        return message + ", but it is for " + other + ". Use that one or install Coconut to get errors, hover, completions, and go to definition for Coconut files.";
     }
     return message + ". Install it to get errors, hover, completions, and go to definition for Coconut files.";
 }
@@ -114,6 +147,7 @@ module.exports = {
     parseInfoOutput,
     withInstallation,
     pipInstallArgs,
+    installationPlan,
     installAction,
     coconutProblem,
     coconutWarning,

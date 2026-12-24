@@ -4,6 +4,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
+const path = require("path");
 const installation = require("../../installation");
 
 const PYTHON = "/venv/bin/python";
@@ -92,4 +93,40 @@ test("parsing the info command's output", () => {
     assert.strictEqual(installation.parseInfoOutput(""), null);
     assert.strictEqual(installation.parseInfoOutput("Traceback (most recent call last):\n"), null);
     assert.strictEqual(installation.parseInfoOutput(undefined), null);
+});
+
+test("Coconut installed for another interpreter", () => {
+    const other = "/tools/coconut/bin/python";
+    const status = { coconut_version: null, python_executable: PYTHON, coconut_installed: false };
+    assert.strictEqual(
+        installation.coconutWarning(status, other),
+        "Coconut isn't installed for " + PYTHON + ", but it is for " + other + ". Use that one or install Coconut to get errors, hover, completions, and go to definition for Coconut files.",
+    );
+    const failed = Object.assign({}, status, { coconut_installed: true, coconut_error: "ImportError: no" });
+    assert.ok(installation.coconutWarning(failed, other).endsWith(" Coconut is also installed for " + other + "."));
+});
+
+test("installing with what there is", () => {
+    const pipArgs = ["install", "--upgrade", "coconut"];
+    const plan = (tools, venv = null) => installation.installationPlan(PYTHON, pipArgs, Object.assign({ pip: true, managed: false, uv: null }, tools), venv);
+    assert.deepStrictEqual(plan({}), { python: PYTHON, commands: [[PYTHON, "-m", "pip", ...pipArgs]] });
+    assert.deepStrictEqual(plan({ uv: "/bin/uv" }), plan({}));
+    assert.deepStrictEqual(plan({ pip: false, uv: "/bin/uv" }), { python: PYTHON, commands: [["/bin/uv", "pip", ...pipArgs, "--python", PYTHON]] });
+    const without = plan({ pip: false });
+    assert.ok(without.problem.includes("doesn't have pip") && !without.commands, JSON.stringify(without));
+});
+
+test("installing for an interpreter that belongs to the system", () => {
+    const pipArgs = ["install", "--upgrade", "coconut"];
+    const venv = path.join(path.sep, "project", ".venv");
+    const venvPython = path.join(venv, ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
+    const plan = installation.installationPlan(PYTHON, pipArgs, { pip: true, managed: true, uv: null }, venv);
+    assert.ok(plan.problem.includes(PYTHON + " belongs to the system") && plan.problem.includes(venv), plan.problem);
+    assert.strictEqual(plan.python, venvPython);
+    assert.deepStrictEqual(plan.commands, [[PYTHON, "-m", "venv", venv], [venvPython, "-m", "pip", ...pipArgs]]);
+    const withUv = installation.installationPlan(PYTHON, pipArgs, { pip: false, managed: true, uv: "/bin/uv" }, venv);
+    assert.deepStrictEqual(withUv.commands, [["/bin/uv", "venv", "--allow-existing", "--python", PYTHON, venv], ["/bin/uv", "pip", ...pipArgs, "--python", venvPython]]);
+    // (if no folder is open)
+    const nowhere = installation.installationPlan(PYTHON, pipArgs, { pip: true, managed: true, uv: null }, null);
+    assert.ok(nowhere.problem.includes("Select the interpreter of a virtual environment") && !nowhere.commands, JSON.stringify(nowhere));
 });
