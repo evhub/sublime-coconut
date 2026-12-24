@@ -6,6 +6,7 @@ Coconut and Python files, and works out enough types to find attributes. What is
 (such as the standard library) is given as an External, which intel.py asks jedi about.
 """
 
+import copy
 import importlib.machinery
 import os
 import re
@@ -94,6 +95,12 @@ _SPECIAL_ATTRIBUTES = frozenset(name for name in _COMMON_ATTRIBUTES if name.star
     "__cause__", "__context__", "__traceback__", "__matmul__", "__truediv__", "__floordiv__", "__copy__", "__deepcopy__",
 ))
 
+# the attributes that functions have but most other things don't (other than __name__ and those next to it, which classes also have)
+FUNCTION_ATTRIBUTES = (
+    "__name__", "__qualname__", "__module__", "__annotations__",
+    "__code__", "__defaults__", "__kwdefaults__", "__closure__", "__globals__",
+)
+
 # what takes any keyword arguments, but doesn't use them as the parameters of something else
 _NAMING_FUNCTIONS = ("_replace", "format", "dict", "frozendict", "OrderedDict", "Counter")
 
@@ -117,6 +124,9 @@ Function = namedtuple("Function", ("path", "binding", "env"))
 Callable = namedtuple("Callable", ("result",))  # (result is a function that gets the values it returns)
 
 External.__new__.__defaults__ = (None, ())
+
+# any function
+_FUNCTION = External("def _m(): pass", "_m", "function")
 
 _KEYWORD_ARG = r"[(,](?:\s|\\|\#[^\n]*\n)*{name}\s*=(?![=>])"
 
@@ -219,6 +229,14 @@ class Files(object):
         while len(self.scopes) > MAX_CACHED_FILES:
             self.scopes.popitem(last=False)
         return cached[1]
+
+    def with_text(self, path, text):
+        """The same files, but with the file at path having the given text."""
+        files = copy.copy(self)
+        files.open_texts = dict(self.open_texts)
+        files.open_texts[self.key(path)] = text
+        files.scopes = OrderedDict(self.scopes)
+        return files
 
     def aliases_in(self, path):
         """The pairs of names in a file that have an as between them."""
@@ -510,7 +528,10 @@ class Resolver(object):
         if use.kind == KEYWORD_ARG:
             if use.info is None:
                 return []
-            return self.parameters(self.infer(use.info, path, use.scope, use.suite), use.name)
+            values = self.infer(use.info, path, use.scope, use.suite)
+            # (without an attribute in the workspace, a parameter of the class is the best guess for one in a pattern)
+            attributes = [found for found in self.members(values, use.name) if isinstance(found, Found)] if use.in_pattern else []
+            return attributes or self.parameters(values, use.name)
         return []
 
     def named(self, path, name, scope, position=None, suite=None, builtins=True):
@@ -527,7 +548,12 @@ class Resolver(object):
         if not results:
             results = self.starred(path, scope, name)
         if not results and builtins and self.builtins_path is not None:
-            results = [found for found in self.exported(self.builtins_path, name) if isinstance(found, Found) and found.path == self.builtins_path]
+            results = [
+                found for found in self.exported(self.builtins_path, name)
+                if isinstance(found, Found) and found.path == self.builtins_path
+                # (what the stub has in an if is only for Python versions that don't have it themselves, such as str for Python 2)
+                and not (name in _python_builtins and found.binding is not None and found.binding.suite is not found.binding.scope.suite)
+            ]
         return results
 
     def starred(self, path, scope, name):
@@ -626,7 +652,29 @@ class Resolver(object):
             if name == "path" and value.setup == "import os as _m" and value.expr == "_m":
                 return [external_module("os.path")]
             return [External(value.setup, value.expr + "." + name)]
+        if isinstance(value, (Function, Callable)) and name in FUNCTION_ATTRIBUTES:
+            return [function_attribute(name)]
         return []
+
+    def attributes(self, values):
+        """The attributes that values have, as name -> Binding, and the Externals that they also have the attributes of."""
+        found, externals = OrderedDict(), []
+        for value in values:
+            if isinstance(value, (Class, Instance)):
+                for base in [value] + self.superclasses(value):
+                    if isinstance(base, External):
+                        externals.append(External(base.setup, base.expr + "()") if isinstance(value, Instance) else base)
+                    else:
+                        # (a union's variants usually have the fields that its methods use)
+                        variants = [binding for binding in self.files.get(base.path).classes if base is value and base.binding in binding.bases]
+                        for binding in [base.binding] + variants:
+                            for name, bindings in binding.inner.bindings.items():
+                                found.setdefault(name.lstrip("."), bindings[0])
+            elif isinstance(value, External):
+                externals.append(value)
+            elif isinstance(value, (Function, Callable)):
+                externals.append(_FUNCTION)
+        return found, externals
 
     def class_member(self, value, name, seen=None):
         """Find an attribute of a class, or an instance of one, as pairs of a Found or External and the types of the type
@@ -1213,6 +1261,8 @@ class Resolver(object):
         if binding.annotation is not None:
             items, scope = binding.annotation
             return self.typed(items, path, scope, env)
+        if binding.declared:
+            return unique([value for items, scope in binding.declared for value in self.typed(items, path, scope, env)])
         if binding.pattern_class is not None:
             return self.instances_of(binding.pattern_class[0], path, binding.pattern_class[1], binding.suite)
         if binding.field_of is not None:
@@ -1473,8 +1523,8 @@ class Resolver(object):
                     return results
             found = self.named(path, item.text, scope, (item.line, item.col), suite)
             if not found:
-                if item.text in _python_builtins:
-                    return [External("", item.text)]
+                if item.text in _python_builtins or item.text in _BACKPORTED_BUILTINS:
+                    return [external_builtin(item.text)]
                 return self.star_externals(path, scope, item.text)[:1]
             return [value for each in found for value in self.values(each, env)]
         if item.kind == STRING:
@@ -1617,8 +1667,8 @@ class Resolver(object):
         if len(base) == 1:
             found = self.named(path, first.text, scope, position)
             if not found:
-                if first.text in _python_builtins:
-                    found = [External("", first.text)]
+                if first.text in _python_builtins or first.text in _BACKPORTED_BUILTINS:
+                    found = [external_builtin(first.text)]
                 else:
                     found = self.star_externals(path, scope, first.text)[:1]
         else:
@@ -1694,6 +1744,9 @@ except ImportError:  # pragma: no cover
     import __builtin__ as _builtins
 _python_builtins = frozenset(name for name in dir(_builtins) if not name.startswith("_"))
 
+# where the built-ins that Coconut backports come from on Pythons that don't have them
+_BACKPORTED_BUILTINS = {"ExceptionGroup": "exceptiongroup", "BaseExceptionGroup": "exceptiongroup"}
+
 
 def is_property(decorator):
     return bool(decorator) and decorator[-1].kind == NAME and decorator[-1].text in ("property", "cached_property", "abstractproperty")
@@ -1746,8 +1799,15 @@ def typing_name(name):
     return External("import typing as _m", "_m." + name)
 
 
+def function_attribute(name):
+    """One of FUNCTION_ATTRIBUTES, as an External."""
+    return External(_FUNCTION.setup, _FUNCTION.expr + "." + name)
+
+
 def likely_attributes(name):
     """The attributes with a name of the built-in types that something is most likely to have, as Externals."""
+    if name in FUNCTION_ATTRIBUTES:
+        return [function_attribute(name)]
     if name in _SPECIAL_ATTRIBUTES:
         return []
     if name in ("_replace", "_asdict", "_make", "_fields"):
@@ -1769,9 +1829,18 @@ def external_name(external):
             names["_m"] = words[1]
         elif words[0] == "from":
             names["_m"] = words[1] + "." + words[3]
+        elif words[0] == "def":
+            names["_m"] = "function"
         else:  # _x: <type>
             names["_x"] = full(line.split(None, 1)[1])
     return full(external.expr)
+
+
+def external_builtin(name):
+    """One of Python's built-ins, as an External."""
+    if name in _BACKPORTED_BUILTINS and name not in _python_builtins:
+        return external_import(_BACKPORTED_BUILTINS[name], name)
+    return External("", name)
 
 
 def external_module(module):
