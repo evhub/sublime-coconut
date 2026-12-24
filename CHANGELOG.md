@@ -4,7 +4,7 @@
 
 (Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does the same from the next version of `coconut-develop` on.)
 
-- New: adding the cases that a `match` block or `case def` is missing (such as the variants of a `union` or the members of an enum that it doesn't handle). It's a refactoring wherever something is definitely missing, even without type checking, and a quick fix for type checkers' errors about it. The CLI and MCP server have it too, as `missing-cases` and `coconut_missing_cases`.
+- New: adding the cases that a `match` block or `case def` is missing (such as the variants of a `union` or the members of an enum that it doesn't handle). It's a refactoring wherever something is definitely missing, even without type checking, and a quick fix for type checkers' errors about it. The new cases raise a `NotImplementedError` until they're filled in. The CLI and MCP server have it too, as `missing-cases` and `coconut_missing_cases`.
 - New: quick fixes that import undefined names from the standard library or from other files in the workspace.
 - New: semantic highlighting, which colors names by what they are (parameters, fields, unions, type parameters, built-ins, ...), and words like `data`, `match`, and `type` as keywords only where they are.
 - New: inlay hints with the types of names that patterns match and of what functions that say what they return give, going by the types that the source says.
