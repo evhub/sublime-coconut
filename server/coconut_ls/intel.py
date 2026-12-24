@@ -74,7 +74,9 @@ COMPLETION_KINDS = {
 KIND_SNIPPET = 15
 KIND_KEYWORD = 14
 KIND_METHOD = 2
+KIND_FUNCTION = 3
 KIND_FIELD = 5
+KIND_VARIABLE = 6
 KIND_CLASS = 7
 KIND_PROPERTY = 10
 
@@ -232,7 +234,13 @@ class Analyzer(object):
                 root = os.path.dirname(os.path.abspath(self.path))
             added = []
             if self.overlay is not None:
-                added.append(self.overlay.mirror_root(self.overlay.root_for(self.path, self.workspace_roots)))
+                mirror_root = self.overlay.mirror_root(self.overlay.root_for(self.path, self.workspace_roots))
+                # (if this didn't exist yet the first time that jedi looks for something in it, Python wouldn't ever look there again)
+                try:
+                    os.makedirs(mirror_root, exist_ok=True)
+                except OSError:
+                    pass
+                added.append(mirror_root)
             try:
                 self._project = jedi.Project(root, added_sys_path=added, smart_sys_path=True, load_unsafe_extensions=False)
                 env_paths = self.environment_paths()
@@ -782,11 +790,12 @@ class Analyzer(object):
 
     def attribute_completions(self, line, col):
         """The attributes that the name before the cursor could be, going by the source, as (whether there's a dot before it, the ones
-        that what's before the dot has, the ones to suggest if it isn't known what that is), with both as name -> CompletionItemKind."""
+        that what's before the dot has, the ones to suggest if it isn't known what that is, the names of the ones that it has that are
+        defined in the workspace), with the first two of those as name -> CompletionItemKind."""
         text = self.line(line)
         start = re.search(r"\w*$", text[:col]).start()
         if not re.search(r"(?<!\.)\.\s*$", text[:start]):
-            return False, {}, {}
+            return False, {}, {}, ()
         end = col + re.match(r"\w*", text[col:]).end()
         # (there might not be a name there yet)
         lines = list(self.lines)
@@ -795,14 +804,19 @@ class Analyzer(object):
         scopes = files.get(self.path)
         use = scopes.use_at(line, start)
         if use is None or use.kind != ATTR:
-            return True, {}, {}
+            return True, {}, {}, ()
+
+        def kind(binding):
+            if binding.kind in CLASS_KINDS:
+                return KIND_CLASS
+            if binding.scope.kind == "module":
+                return KIND_FUNCTION if binding.kind == DEF else KIND_VARIABLE
+            if binding.kind != DEF:
+                return KIND_FIELD
+            return KIND_PROPERTY if any(is_property(decorator) for decorator in binding.decorators) else KIND_METHOD
 
         def kinds(bindings):
-            return dict(
-                (name, KIND_CLASS if binding.kind in CLASS_KINDS else KIND_FIELD if binding.kind != DEF
-                    else KIND_PROPERTY if any(is_property(decorator) for decorator in binding.decorators) else KIND_METHOD)
-                for name, binding in bindings
-            )
+            return dict((name, kind(binding)) for name, binding in bindings)
 
         resolver = self.resolver(files=files)
         # (most attributes are of something in the same file, or one that it imports from)
@@ -811,11 +825,11 @@ class Analyzer(object):
         guesses.update(kinds((name, bindings[0]) for other in reversed(nearby) for name, bindings in other.members().items()))
         if use.info is None:
             # (an implicit partial like (.name))
-            return True, guesses, {}
+            return True, guesses, {}, ()
         found, externals = resolver.attributes(resolver.infer(use.info, self.path, use.scope, use.suite))
         known = dict(pair for external in externals for pair in self.external_attributes(external))
         known.update(kinds(found.items()))
-        return True, known, guesses
+        return True, known, guesses, found
 
     def external_attributes(self, external):
         """Use jedi to find the attributes of something that isn't in the workspace, as pairs of a name and an LSP CompletionItemKind."""
@@ -831,7 +845,7 @@ class Analyzer(object):
     def completions(self, line, col):
         """Returns a list of LSP CompletionItems."""
         text = self.line(line)[:col]
-        is_attribute, known, guesses = self.attribute_completions(line, col)
+        is_attribute, known, guesses, defined = self.attribute_completions(line, col)
         in_string = is_comment_or_string_position(text, len(text))
         if in_string and not (known or guesses):
             return []
@@ -848,11 +862,15 @@ class Analyzer(object):
         items = []
         seen = set()
 
+        def sort_text(name):
+            # (such that a data type's fields and methods come before the ones that it only has since it's a tuple)
+            return ("z" if name.startswith("_") else "b" if defined and name not in defined else "a") + name.lower()
+
         def add_attributes(kinds):
             for name, kind in kinds.items():
                 if name.lower().startswith(prefix.lower()) and not name.startswith("_coconut"):
                     seen.add(name)
-                    items.append({"label": name, "kind": kind, "sortText": ("z" if name.startswith("_") else "a") + name.lower()})
+                    items.append({"label": name, "kind": kind, "sortText": sort_text(name)})
 
         add_attributes(known)
         # (jedi doesn't know about what's in f-strings, or that what's after the dot in (.name) is an attribute)
@@ -875,7 +893,7 @@ class Analyzer(object):
                 item = {
                     "label": name,
                     "kind": COMPLETION_KINDS.get(c.type, 6),
-                    "sortText": ("z" if name.startswith("_") else "a") + name.lower(),
+                    "sortText": sort_text(name),
                 }
                 if c.type == "keyword":
                     item["kind"] = KIND_KEYWORD
