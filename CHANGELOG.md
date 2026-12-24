@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.10.0
 
-(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev51 on.)
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev52 on.)
 
 - Fixed 2.9.0 losing what only Coconut 3.4.0's own language server did, which it no longer runs by default: the `[tool.coconut]` settings of the project's `pyproject.toml` (`target`, `strict`, and `pure`), quick fixes that make the changes that Coconut's errors and warnings suggest (also all at once and on save, as `source.fixAll`), removing unnecessary `from __future__` imports, fading out what's unnecessary, and errors being marked exactly where they are. They now work with every version of Coconut that has them, and `check --json` and the new `--pure` in the CLI and `pure` in the MCP server have them too.
 - `coconut.target` is now empty by default, which means the `target` that the project's `pyproject.toml` has under `[tool.coconut]`, or else `sys` as before.
