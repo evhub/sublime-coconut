@@ -9,6 +9,7 @@
 - New: semantic highlighting, which colors names by what they are (parameters, fields, unions, type parameters, built-ins, ...), and words like `data`, `match`, and `type` as keywords only where they are.
 - New: inlay hints with the types of names that patterns match and of what functions that say what they return give, going by the types that the source says.
 - New: folding for blocks, cases, brackets, docstrings, comments, and imports, and expanding the selection to what's around it.
+- Fixed the syntax highlighting of `match def`, `case def`, and `yield def` at the start of a line, whose names weren't highlighted as functions.
 - Highlighting, folding, and inlay hints stay as they were on the lines that haven't changed while something else in the file is halfway written.
 - Go to definition works on dotted names in patterns, such as `Color.RED` in `case Color.RED:`, and on what's an attribute of the names in a bracketed pattern, such as `point` in `case (point, 1):`.
 

@@ -79,6 +79,23 @@ def test_keywords_highlighted(grammar):
     assert missing == [], "Coconut keywords that sublime_coconut/specification.py doesn't highlight: " + repr(missing)
 
 
+@pytest.mark.parametrize("line", [
+    "match def fact(0) = 1",
+    "case def size:",
+    "yield def count():",
+    "yield match def count(0):",
+    "recursive case def size:",
+])
+def test_function_modifiers_highlighted(grammar, line):
+    # at the start of a line, where the rule for functions has to win against the one for match, case, and yield elsewhere
+    flow_rule, = [regex for rule, regex in compiled_regexes(grammar, "match") if rule.get("name", "").startswith("keyword.control.flow_block")]
+    assert flow_rule.search(line) is None
+    match = [m for rule, regex in compiled_regexes(grammar, "begin") for m in [regex.match(line)] if rule.get("name", "").startswith("meta.function.") and m]
+    assert [m.group(1).split() + [m.group(2)] for m in match] == [line[:line.index("def") + 3].split()]
+    for other in (line[:line.index("def")] + "(x):", "x = match y:", "yield default", "case defined:"):
+        assert flow_rule.search(other) is not None, other
+
+
 def class_keyword_spans(grammar, line):
     """The spans of line that some rule highlights as storage.type.class (the scope of class, data, and union)."""
     spans = set()

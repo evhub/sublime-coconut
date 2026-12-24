@@ -98,9 +98,11 @@ syntax['patterns'].update({
             'name' : 'keyword.control.flow_block_delimiters.{SCOPE}',
             'match':
             (
+                # (not match, case, or yield before def or data, which the rules for functions and classes are for)
                 r'\b(elif|else|except|finally|for|if|try|while|'
-                r'with|break|continue|pass|raise|return|yield|'
-                r'(?<!\\|\.)((?:match|case)(?!\s+data\b)|cases|where|then|operator))\b'
+                r'with|break|continue|pass|raise|return|'
+                r'(?:yield|(?<!\\|\.)(?:match|case)(?!\s+data\b))(?!\s+(?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*def\b)|'
+                r'(?<!\\|\.)(?:cases|where|then|operator))\b'
             )
         },
 
