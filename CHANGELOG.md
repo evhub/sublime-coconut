@@ -8,6 +8,7 @@
 - Signature help shows signatures as they're written in the Coconut source, including each case of a function with several, the variants of unions, and calls that take up several lines.
 - Completion after a `.` works in many more places, such as in functions and cases that are on one line, f-strings, comprehensions, and implicit partials like `(.name)`. If it isn't known what something is an attribute of, the attributes of the classes in the file (and in the files that it imports from) are suggested.
 - Renaming an attribute no longer misses the class patterns that match it, as in `case Error(code=404)`, and renaming a parameter with the same name no longer changes them.
+- `# type: ignore` comments that aren't needed are now also reported on functions with annotations and on `data` types.
 
 ## 2.8.7
 
