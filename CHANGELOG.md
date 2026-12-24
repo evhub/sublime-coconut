@@ -7,6 +7,7 @@
 - Hovering over a function, class, data type, union, field, or type alias shows its definition as it's written in the Coconut source, rather than what it's compiled to. Names that patterns bind have hovers too, with the types that a `case def`'s type signatures give them.
 - Signature help shows signatures as they're written in the Coconut source, including each case of a function with several, the variants of unions, and calls that take up several lines.
 - Completion after a `.` works in many more places, such as in functions and cases that are on one line, f-strings, comprehensions, and implicit partials like `(.name)`. If it isn't known what something is an attribute of, the attributes of the classes in the file (and in the files that it imports from) are suggested.
+- Hovering over and completing the attributes of functions, such as `handler.__name__` and `handler.__code__`, works everywhere, including on parameters that are used as functions, in f-strings, and in implicit partials like `(.__name__)`.
 - Renaming an attribute no longer misses the class patterns that match it, as in `case Error(code=404)`, and renaming a parameter with the same name no longer changes them.
 - `# type: ignore` comments that aren't needed are now also reported on functions with annotations and on `data` types.
 
