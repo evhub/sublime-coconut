@@ -10,8 +10,9 @@ This repository contains [Coconut](https://github.com/evhub/coconut) language su
   - hover information: types, signatures, and docstrings, plus Coconut's own documentation for built-ins (`fmap`, `reduce`, ...), keywords (`match`, `data`, `where`, ...), and operators (`|>`, `..>`, `$`, `??`, ...);
   - completions (including while the file doesn't compile yet) and signature help;
   - go to definition, type definition, and implementations, find references, highlight references, and rename, across all of the `.coco` files in the workspace;
-  - document outline and workspace symbol search;
-  - quick fixes to remove unused imports or suppress a warning with `# NOQA`;
+  - document outline and workspace symbol search, folding, and expanding the selection to what's around it;
+  - semantic highlighting (names are colored by what they are) and inlay hints with the types of names that patterns and annotated functions give;
+  - quick fixes to import undefined names, remove unused imports, or suppress a warning with `# NOQA`, and an action that adds the cases that a `match` or `case def` is missing;
   - formatting with Coconut's formatter (`coconut --format`), with versions of Coconut that have one.
 - **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and run cells, selections, and statements in the Coconut interpreter.
 
@@ -56,7 +57,7 @@ The language server runs with the interpreter selected in the [Python extension]
 | `coconut.strict` | `false` | Coconut's `--strict` style checks |
 | `coconut.cells.codeLens` | `true` | Show Run Cell and Run Above/Below links on `# %%` lines |
 | `coconut.languageServer.enabled` | `true` | Start the language server |
-| `coconut.languageServer.server` | `"auto"` | `"auto"`: Coconut's own `coconut --lsp` if the installed Coconut has it, else the bundled server; or `"coconut"` / `"bundled"` (see [below](#which-language-server-runs)) |
+| `coconut.languageServer.server` | `"auto"` | `"auto"`: the newer of Coconut's own `coconut --lsp`, if the installed Coconut has it, and the bundled server; or `"coconut"` / `"bundled"` (see [below](#which-language-server-runs)) |
 | `coconut.languageServer.pythonPath` | `""` | Interpreter with Coconut installed (default: the Python extension's selection) |
 | `coconut.languageServer.lint` | `true` | Lint compiled code with pyflakes |
 | `coconut.languageServer.pyright` | `"auto"` | Type-check with Pyright on open/save: `"auto"` (whenever Pyright is installed: `pip install pyright`), `true`, or `false` |
@@ -99,7 +100,7 @@ The Coconut language server then starts automatically for Coconut files, using `
 }
 ```
 
-LSP: Format File formats a Coconut file with Coconut's formatter (with a version of Coconut that has one); to do that whenever you save, set `"lsp_format_on_save": true` in Preferences → Package Settings → LSP → Settings.
+LSP: Format File formats a Coconut file with Coconut's formatter (with a version of Coconut that has one); to do that whenever you save, set `"lsp_format_on_save": true` in Preferences → Package Settings → LSP → Settings. Semantic highlighting and inlay hints are off by default in the LSP package; to turn them on, set `"semantic_highlighting": true` and `"show_inlay_hints": true` there.
 
 ## AI agents
 
@@ -129,7 +130,7 @@ Any MCP-capable agent (Cursor, Codex, VS Code Copilot, Claude Desktop, ...) can 
 }
 ```
 
-Tools: `coconut_check` (errors and warnings for a file, directory, or snippet, type-checked with Pyright when it's installed, or optionally with mypy), `coconut_compile` (the Python a snippet compiles to), `coconut_format` (format a snippet, or files in place, with Coconut's formatter), `coconut_docs` (Coconut documentation for any built-in, keyword, or operator), `coconut_hover`, `coconut_definition`, `coconut_references`, and `coconut_symbols`.
+Tools: `coconut_check` (errors and warnings for a file, directory, or snippet, type-checked with Pyright when it's installed, or optionally with mypy), `coconut_compile` (the Python a snippet compiles to), `coconut_format` (format a snippet, or files in place, with Coconut's formatter), `coconut_docs` (Coconut documentation for any built-in, keyword, or operator), `coconut_hover`, `coconut_definition`, `coconut_references`, `coconut_symbols`, and `coconut_missing_cases` (the cases that `match` blocks and `case def`s don't handle, with the code to add).
 
 ### Command line
 
@@ -144,6 +145,7 @@ python3 server/coconut_language_server.py definition file.coco 12 5
 python3 server/coconut_language_server.py references file.coco 12 5
 python3 server/coconut_language_server.py implementations file.coco 12 5
 python3 server/coconut_language_server.py symbols file.coco
+python3 server/coconut_language_server.py missing-cases src/      # what match blocks and case defs don't handle, and the cases to add
 python3 server/coconut_language_server.py format src/ --check      # list files that would be reformatted (without --check: reformat them)
 python3 server/coconut_language_server.py docs "|>"
 ```
@@ -154,7 +156,7 @@ Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the languag
 
 ## Which language server runs
 
-Coconut's development version includes its own language server, `coconut --lsp`: from `coconut-develop` 3.2.0.post0.dev20 on, it's this repository's language server, merged into Coconut and versioned with the compiler (install it with `pip install -U "coconut-develop[lsp]"`; it runs on Python 3.8+). The editor packages and the launcher (`server/coconut_language_server.py`) use it automatically whenever the installed Coconut has it, and otherwise fall back to the language server bundled here, so released versions of Coconut get full support too. Earlier development versions had a more limited `coconut --lsp`, so the bundled server is preferred over those. To choose explicitly, set `coconut.languageServer.server` in VS Code to `"coconut"` or `"bundled"`, or pass `--server coconut|bundled` to the launcher.
+Coconut has its own language server, `coconut --lsp`, which is this repository's language server, merged into Coconut and versioned with the compiler (install it with `pip install -U "coconut[lsp]"`; it runs on Python 3.8+). The editor packages and the launcher (`server/coconut_language_server.py`) use whichever is newer: Coconut's own, or the one that's bundled here, which gets the same changes. So you always get the newest features with the released versions of Coconut, and the server that goes with the compiler with new development versions. To choose explicitly, set `coconut.languageServer.server` in VS Code to `"coconut"` or `"bundled"`, or pass `--server coconut|bundled` to the launcher.
 
 ## How the bundled language server works
 

@@ -4,6 +4,7 @@ import json
 import importlib.util
 import os
 import queue
+import re
 import subprocess
 import threading
 import sys
@@ -96,7 +97,7 @@ def tool(mcp, name, **args):
 def test_mcp_tools_list(mcp):
     names = [t["name"] for t in mcp("tools/list")["result"]["tools"]]
     assert names == ["coconut_check", "coconut_compile", "coconut_format", "coconut_docs", "coconut_hover",
-                     "coconut_definition", "coconut_references", "coconut_symbols"]
+                     "coconut_definition", "coconut_references", "coconut_symbols", "coconut_missing_cases"]
 
 
 def test_mcp_check(mcp, coco_file):
@@ -341,21 +342,18 @@ def _initialize_server_info(*args):
     return response["result"].get("serverInfo") or {}, err.decode("utf-8", "replace")
 
 
-def test_prefers_coconut_lsp_when_available():
+def test_runs_the_newer_server():
     try:
-        import coconut.lsp.mcp  # noqa (only in the full-featured coconut --lsp)
         import coconut.lsp.server  # noqa
+        from coconut.root import VERSION
     except Exception:
         pytest.skip("the installed Coconut has no coconut --lsp")
-    try:
-        from coconut.util import python_module_argv  # noqa (only in versions that start their processes safely)
-    except ImportError:
-        safe_coconut_lsp = False
-    else:
-        safe_coconut_lsp = True
+    from coconut_ls import COCONUT_VERSION
+    from coconut_ls.cli import version_key
+    is_older = version_key(VERSION) < version_key(COCONUT_VERSION)
     info, err = _initialize_server_info()
-    # (auto mode only uses a coconut --lsp that keeps the workspace off of sys.path in the processes it starts)
-    assert info.get("name") == ("coconut-lsp" if safe_coconut_lsp else "coconut-language-server"), err
+    assert info.get("name") == ("coconut-language-server" if is_older else "coconut-lsp"), err
+    assert ("newer than the one in Coconut " + VERSION in err) == is_older, err
     info, err = _initialize_server_info("--server", "coconut")
     assert info.get("name") == "coconut-lsp", err
     info, err = _initialize_server_info("--server", "bundled")
@@ -426,30 +424,30 @@ def test_auto_server_says_why_it_falls_back(tmp_path):
     assert "using the bundled Coconut language server with " + python + " (Coconut is installed but importing its language server failed (ImportError: " in proc.stderr, proc.stderr
 
 
-def test_auto_skips_older_coconut_lsp(monkeypatch):
-    """In auto mode, the pygls-based 'coconut --lsp' from before coconut-develop dev20 loses to the bundled server."""
+def test_auto_uses_the_newer_server(monkeypatch):
+    """In auto mode, Coconut's own language server is only used if it isn't older than the bundled one."""
     import types
-    from coconut_ls import cli
-    old_server = types.ModuleType("coconut.lsp.server")
-    old_server.main = lambda: None
-    old_lsp = types.ModuleType("coconut.lsp")
-    old_lsp.__path__ = []
-    old_lsp.server = old_server
-    monkeypatch.setitem(sys.modules, "coconut.lsp", old_lsp)
-    monkeypatch.setitem(sys.modules, "coconut.lsp.server", old_server)
-    monkeypatch.delitem(sys.modules, "coconut.lsp.mcp", raising=False)
-    assert cli.coconut_lsp_main() is None
-    assert cli.coconut_lsp_main(require_full=False) is old_server.main
-    full_mcp = types.ModuleType("coconut.lsp.mcp")
-    monkeypatch.setitem(sys.modules, "coconut.lsp.mcp", full_mcp)
-    # (Coconut's own server only counts if it keeps the workspace off of sys.path in the processes it starts)
-    fake_coconut = types.ModuleType("coconut")
-    fake_coconut.__path__ = []
-    monkeypatch.setitem(sys.modules, "coconut", fake_coconut)
-    unsafe_util = types.ModuleType("coconut.util")
-    monkeypatch.setitem(sys.modules, "coconut.util", unsafe_util)
-    assert cli.coconut_lsp_main() is None
-    safe_util = types.ModuleType("coconut.util")
-    safe_util.python_module_argv = lambda python, module, python_args=(): []
-    monkeypatch.setitem(sys.modules, "coconut.util", safe_util)
-    assert cli.coconut_lsp_main() is old_server.main
+    from coconut_ls import COCONUT_VERSION, cli
+    modules = {name: types.ModuleType(name) for name in ("coconut", "coconut.root", "coconut.lsp", "coconut.lsp.server")}
+    for name, module in modules.items():
+        module.__path__ = []
+        monkeypatch.setitem(sys.modules, name, module)
+    main = modules["coconut.lsp.server"].main = lambda: None
+    for version in "3.2.0-post_dev20", "3.4.0", "3.4.0-post_dev9", "3.4.0-a_dev60":
+        modules["coconut.root"].VERSION = version
+        errors = []
+        assert cli.coconut_lsp_main(errors=errors) is None, version
+        assert cli.coconut_lsp_unavailable(*errors) == ("which is newer than the one in Coconut " + version, None)
+        # (unless it's asked for)
+        assert cli.coconut_lsp_main(require_newer=False) is main
+    for version in COCONUT_VERSION, "3.4.0-post_dev1000", "3.4.1", "3.5.0", "3.10.0", "4.0.0-a_dev1":
+        modules["coconut.root"].VERSION = version
+        assert cli.coconut_lsp_main() is main, version
+
+
+def test_coconut_version_is_the_one_in_the_changelog():
+    """The bundled server has to know which version of Coconut's it's the same as, since the newer one is what gets used."""
+    from coconut_ls import COCONUT_VERSION
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "CHANGELOG.md"), encoding="utf-8") as f:
+        latest = re.search(r"Coconut's own `coconut --lsp`.* from (?:`coconut-develop` )?([\w.]+) on", f.read()).group(1)
+    assert latest == COCONUT_VERSION.replace("-post_dev", ".post0.dev")

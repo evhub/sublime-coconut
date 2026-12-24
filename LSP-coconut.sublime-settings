@@ -11,6 +11,12 @@
 
     "selector": "source.coconut",
 
+    // With "semantic_highlighting" on in the LSP package's settings: how to color keywords such as
+    // data and union (like class), which there's no standard kind of semantic token for.
+    "semantic_tokens": {
+        "keyword.declaring": "storage.type.class"
+    },
+
     // Sent to the server; see the README for details.
     "initializationOptions": {
         // Python version to target: "sys" (the interpreter running Coconut), "3", "3.8", "2.7", ...

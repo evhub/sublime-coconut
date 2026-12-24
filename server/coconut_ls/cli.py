@@ -8,6 +8,7 @@
     coconut-language-server references a.coco 12 5
     coconut-language-server implementations a.coco 12 5
     coconut-language-server symbols a.coco       # outline of a file
+    coconut-language-server missing-cases src/   # what case defs and match blocks don't handle, and the cases to add
     coconut-language-server docs "|>"            # Coconut documentation for a built-in/keyword/operator
     coconut-language-server format src/ a.coco   # format files in place (--check: just list what would change)
     coconut-language-server mcp                  # run as an MCP server (for AI agents)
@@ -20,9 +21,10 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 
-from . import __version__
+from . import COCONUT_VERSION, __version__
 
 SEVERITY_NAMES = {1: "error", 2: "warning", 3: "info", 4: "hint"}
 
@@ -156,6 +158,28 @@ def diag_to_json(path, diag):
     }
 
 
+def find_missing_cases(engine, paths):
+    """Get the match blocks and case defs in some files or directories that don't handle everything they could be given, as dicts with
+    1-based positions."""
+    for path in collect_files(paths):
+        for title, lines, edits in engine.analyzer(path, wait=False).missing_cases():
+            line = min(first for first, _ in lines)
+            text = read_file(path).split("\n")[line]
+            yield {
+                "file": path,
+                "line": line + 1,
+                "column": len(text) - len(text.lstrip()) + 1,
+                "message": title.replace("Add the ", "", 1),
+                "edits": [{"line": edit[0] + 1, "column": edit[1] + 1, "text": edit[4]} for edit in edits],
+            }
+
+
+def format_missing_cases(found, path):
+    """Describe a result of find_missing_cases, given what to call the file."""
+    edits = ["(to add before line {line})\n{text}".format(**edit) if edit["column"] == 1 else "(to add at the end of line {line}){text}\n".format(**edit) for edit in found["edits"]]
+    return "{p}:{line}:{column}: {message} ".format(p=path, **found) + "".join(edits)
+
+
 def loc_to_json(loc):
     path, line, start, end = loc
     return {"file": path, "line": line + 1, "column": start + 1, "end_column": end + 1}
@@ -183,8 +207,8 @@ def make_parser():
     parser.add_argument(
         "--server", choices=("auto", "coconut", "bundled"), default=os.environ.get("COCONUT_LS_SERVER") or "auto",
         help="which language server to run: Coconut's own ('coconut --lsp', from coconut[lsp]), this bundled one, "
-        "or auto (the default): Coconut's own when the installed Coconut has the full-featured one (coconut-develop "
-        "3.2.0.post0.dev20+), else the bundled one",
+        "or auto (the default): Coconut's own when the installed Coconut has one that's at least as new as the bundled "
+        "one (which is from Coconut " + COCONUT_VERSION + "), else the bundled one",
     )
     sub = parser.add_subparsers(dest="command")
 
@@ -223,6 +247,9 @@ def make_parser():
     p = sub.add_parser("symbols", help="list the symbols defined in a file")
     p.add_argument("file")
     common(p)
+    p = sub.add_parser("missing-cases", help="list the case defs and match blocks that don't handle everything that they could be given, with the cases to add")
+    p.add_argument("paths", nargs="+", help="Coconut files or directories")
+    p.add_argument("--json", action="store_true", help="output JSON")
     p = sub.add_parser("docs", help="look up Coconut documentation for a built-in, keyword, or operator")
     p.add_argument("query", nargs="?", default=None)
     p.add_argument("--list", action="store_true", help="list all documented names")
@@ -283,6 +310,8 @@ def main(argv=None):
     try:
         if command == "check":
             return check_command(engine, args)
+        if command == "missing-cases":
+            return missing_cases_command(engine, args)
         if command == "compile":
             result, good = engine.compile(args.file)
             if result.get("fatal"):
@@ -304,18 +333,26 @@ def main(argv=None):
         return 2
 
 
-def coconut_lsp_main(require_full=True, errors=None):
+class OlderServer(Exception):
+    """What makes Coconut's own language server unavailable if it's older than the bundled one."""
+
+
+def version_key(version):
+    """What to compare versions of Coconut by, which look like 3.4.0, 3.4.0-post_dev50 (after 3.4.0), or 4.0.0-a_dev1 (before 4.0.0)."""
+    release, stage, develop = re.match(r"([\d.]+)(?:-(a|post)_dev(\d+))?", version).groups()
+    return [int(part) for part in release.strip(".").split(".")], {"a": -1, None: 0, "post": 1}[stage], int(develop or 0)
+
+
+def coconut_lsp_main(require_newer=True, errors=None):
     """Coconut's own language server entry point ('coconut --lsp'), or None if unavailable (then appending the
     exception that made it unavailable to errors, if given).
 
-    With require_full, only the full-featured server merged into Coconut (coconut-develop 3.2.0.post0.dev20
-    and later) counts: the earlier pygls-based 'coconut --lsp' does less than the bundled server. It also has to
-    be a version that keeps the workspace off of sys.path in the processes it starts (as python_module_argv
-    does), since earlier ones start them with python -m in the workspace."""
+    With require_newer, it only counts if it's at least as new as the bundled server."""
     try:
-        if require_full:
-            import coconut.lsp.mcp  # noqa: F401 (only exists in the full-featured server)
-            from coconut.util import python_module_argv  # noqa: F401 (only exists in versions that launch safely)
+        if require_newer:
+            from coconut.root import VERSION
+            if version_key(VERSION) < version_key(COCONUT_VERSION):
+                raise OlderServer(VERSION)
         from coconut.lsp.server import main as coconut_lsp
     except Exception as err:  # not installed, too old a Coconut, or (for older Coconut versions) a missing dependency
         if errors is not None:
@@ -325,31 +362,31 @@ def coconut_lsp_main(require_full=True, errors=None):
 
 
 # what importing the parts of Coconut that coconut_lsp_main needs fails with when the installed Coconut doesn't have them
-_NOT_IN_OLDER_COCONUT = ("coconut.lsp", "coconut.lsp.mcp", "coconut.lsp.server", "coconut.util")
+_NOT_IN_OLDER_COCONUT = ("coconut.lsp", "coconut.lsp.server")
 
 
 def coconut_lsp_unavailable(err):
     """(why Coconut's own language server is unavailable, how to get it or None), given the exception that
     importing it raised."""
+    if isinstance(err, OlderServer):
+        return "which is newer than the one in Coconut {v}".format(v=err), None
     from .compiler import coconut_install_command, coconut_install_info
     info = dict(coconut_install_info(err), python_executable=sys.executable)
     command = coconut_install_command(info, extras="lsp")
     if not info["coconut_installed"]:
         why = "Coconut isn't installed"
     elif isinstance(err, ImportError) and getattr(err, "name", None) in _NOT_IN_OLDER_COCONUT:
-        why = "the installed Coconut has no coconut --lsp, or only the older one from before coconut-develop 3.2.0.post0.dev20"
+        why = "the installed Coconut has no coconut --lsp"
     else:
         why = "Coconut is installed but importing its language server failed ({t}: {e})".format(t=type(err).__name__, e=err)
     return why, command
 
 
 def serve(which="auto"):
-    """Run a language server over stdio, preferring Coconut's own 'coconut --lsp' in auto mode.
-
-    The bundled server remains as a fallback for Coconut versions whose 'coconut --lsp' is missing or older."""
+    """Run a language server over stdio, which in auto mode is the newer of Coconut's own 'coconut --lsp' and the bundled one."""
     if which in ("auto", "coconut"):
         errors = []
-        coconut_lsp = coconut_lsp_main(require_full=which == "auto", errors=errors)
+        coconut_lsp = coconut_lsp_main(require_newer=which == "auto", errors=errors)
         if coconut_lsp is not None:
             sys.stderr.write("using Coconut's language server (coconut --lsp)\n")
             coconut_lsp()
@@ -413,6 +450,18 @@ def check_command(engine, args):
     elif not all_diags:
         print("checked {n} file{s}: no problems found".format(n=len(files), s="" if len(files) == 1 else "s"), file=sys.stderr)
     return exit_code
+
+
+def missing_cases_command(engine, args):
+    results = list(find_missing_cases(engine, args.paths))
+    if args.json:
+        print(json.dumps(results, indent=2))
+        return 0
+    for found in results:
+        sys.stdout.write(format_missing_cases(found, found["file"]))
+    if not results:
+        print("(no missing cases found)", file=sys.stderr)
+    return 0
 
 
 def position_command(engine, command, args):

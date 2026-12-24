@@ -167,6 +167,29 @@ def test_uris():
     assert uri_to_path("untitled:Untitled-1") is None
 
 
+def test_editors_know_semantic_tokens():
+    # the editors have to be told how to color the kinds of semantic tokens that aren't LSP's own
+    import json
+    from coconut_ls.semantic import TOKEN_MODIFIERS, TOKEN_TYPES
+    standard_types = {
+        "namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember",
+        "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator",
+    }
+    standard_modifiers = {
+        "declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary",
+    }
+    assert set(TOKEN_TYPES) <= standard_types
+    custom = set(TOKEN_MODIFIERS) - standard_modifiers
+    with open(os.path.join(ROOT, "package.json"), encoding="utf-8") as f:
+        contributes = json.load(f)["contributes"]
+    assert {modifier["id"] for modifier in contributes["semanticTokenModifiers"]} == custom
+    colors, = contributes["semanticTokenScopes"]
+    assert colors["language"] == "coconut" and {kind.partition(".")[2] for kind in colors["scopes"]} == custom
+    with open(os.path.join(ROOT, "LSP-coconut.sublime-settings"), encoding="utf-8") as f:
+        settings = json.loads(re.sub(r"^\s*//.*$", "", f.read(), flags=re.M))
+    assert set(settings["semantic_tokens"]) == set(colors["scopes"])
+
+
 def test_snippets_compile():
     import json
     with open(os.path.join(ROOT, "snippets.json")) as f:

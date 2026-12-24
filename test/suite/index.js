@@ -114,6 +114,69 @@ const tests = {
         await vscode.commands.executeCommand("undo");
     },
 
+    async "semantic highlighting, inlay hints, folding, selection ranges, and adding cases and imports"() {
+        if ((process.env.COCONUT_TEST_SERVER || "bundled") !== "bundled") {
+            return;  // (older versions of 'coconut --lsp' don't have these)
+        }
+        const file = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, "shapes.coco");
+        const text = [
+            "union Shape:",
+            "    data Circle(radius: float)",
+            "    data Rect(width: float, height: float)",
+            "",
+            "def area(shape: Shape) -> float = match shape:",
+            "    case Circle(r) = math.pi * r**2",
+            "",
+        ].join("\n");
+        fs.writeFileSync(file, text);
+        const doc = await vscode.workspace.openTextDocument(file);
+        await vscode.window.showTextDocument(doc);
+        const applied = async (title, position) => {
+            const action = await waitFor("the action to " + title, async () => {
+                const actions = await vscode.commands.executeCommand(
+                    "vscode.executeCodeActionProvider", doc.uri, new vscode.Range(position, position),
+                );
+                return actions.find((action) => action.title === title);
+            });
+            assert.ok(await vscode.workspace.applyEdit(action.edit));
+            return doc.getText();
+        };
+
+        const legend = await vscode.commands.executeCommand("vscode.provideDocumentSemanticTokensLegend", doc.uri);
+        const tokens = await waitFor("semantic tokens", () => vscode.commands.executeCommand("vscode.provideDocumentSemanticTokens", doc.uri));
+        const kinds = {};
+        for (let i = 0, line = 0, col = 0; i < tokens.data.length; i += 5) {
+            const [lineDelta, colDelta, length, type, modifiers] = tokens.data.slice(i, i + 5);
+            [line, col] = [line + lineDelta, lineDelta ? colDelta : col + colDelta];
+            const name = doc.getText(new vscode.Range(line, col, line, col + length));
+            kinds[name] = [legend.tokenTypes[type], ...legend.tokenModifiers.filter((_, j) => modifiers & 1 << j)].join(".");
+        }
+        assert.strictEqual(kinds.data, "keyword.declaring");
+        assert.strictEqual(kinds.case, "keyword");
+        assert.strictEqual(kinds.Shape, "enum");
+        assert.strictEqual(kinds.Circle, "enumMember");
+        assert.strictEqual(kinds.float, "type.defaultLibrary");
+
+        const hints = await vscode.commands.executeCommand("vscode.executeInlayHintProvider", doc.uri, new vscode.Range(0, 0, doc.lineCount, 0));
+        assert.deepStrictEqual(hints.map((hint) => [hint.position.line, hint.position.character, hint.label]), [[5, 17, ": float"]]);
+
+        const folds = await vscode.commands.executeCommand("vscode.executeFoldingRangeProvider", doc.uri);
+        assert.deepStrictEqual(folds.map((fold) => [fold.start, fold.end]), [[0, 2], [4, 5]]);
+
+        const [selection] = await vscode.commands.executeCommand("vscode.executeSelectionRangeProvider", doc.uri, [positionOf(doc, "radius")]);
+        const selected = [];
+        for (let range = selection; range; range = range.parent) {
+            selected.push(doc.getText(range.range));
+        }
+        assert.deepStrictEqual(selected.slice(0, 3), ["radius", "radius: float", "(radius: float)"]);
+
+        assert.ok((await applied("Add the missing case Rect(width, height)", positionOf(doc, "Circle(r)"))).includes(
+            "    case Rect(width, height) = (raise)(NotImplementedError())\n",
+        ));
+        assert.ok((await applied("Import 'math'", positionOf(doc, "math"))).startsWith("import math\n"));
+        await vscode.commands.executeCommand("workbench.action.files.revert");
+    },
+
     async "show compiled Python"(doc, editor) {
         await vscode.window.showTextDocument(doc);
         await vscode.commands.executeCommand("coconut.showCompiledPython");
