@@ -2,6 +2,8 @@
 
 import importlib.util
 import os
+import subprocess
+import sys
 import textwrap
 
 import pytest
@@ -260,6 +262,35 @@ def test_definition_other_coconut_file(client, main_uri, project):
     assert any(u.endswith("helpers.coco") for u in uris), result
     target = [r for r in result if r["uri"].endswith("helpers.coco")][0]
     assert target["range"]["start"] == {"line": 0, "character": 4}
+
+
+def test_definition_compiled_elsewhere(tmp_path):
+    # imports from a package that's compiled into another directory find its compiled files, which aren't where to go
+    src = tmp_path / "shapes-source"
+    src.mkdir()
+    (src / "__init__.coco").write_text("")
+    (src / "shapes.coco").write_text("data Circle(r)\n\nmatch def area(Circle(r)) = 3 * r**2\n")
+    main = "import shapes_pkg.shapes as shapes\nfrom shapes_pkg.shapes import Circle, area\nprint(area(Circle(1)), shapes.area)\n"
+    (src / "main.coco").write_text(main)
+    # (from there, since Coconut 3.4.0 can't compile files on a different drive on Windows)
+    subprocess.check_call([sys.executable, "-m", "coconut", src.name, "shapes_pkg", "--quiet", "--target", "sys"], cwd=str(tmp_path))
+    client = LspClient(str(tmp_path))
+    try:
+        uri = client.open(str(src / "main.coco"), main)
+        client.diagnostics(uri)
+
+        def check(**expected):
+            for line, name in ((2, "area("), (2, "area)"), (2, "Circle"), (1, "area"), (0, "shapes as")):
+                result = client.request("textDocument/definition", {"textDocument": td(uri), "position": pos(main, line, name, 1)})
+                locations = [(os.path.basename(loc["uri"]), loc["range"]["start"]["line"]) for loc in result]
+                assert locations == [("shapes.coco", expected[name.split(" ")[0].strip("()")])], (line, name, result)
+
+        check(area=2, Circle=0, shapes=0)
+        # even if the source has changed since then
+        (src / "shapes.coco").write_text("\n\n\ndata Circle(r)\n\nmatch def area(Circle(r)) = 3 * r**2\n")
+        check(area=5, Circle=3, shapes=0)
+    finally:
+        client.close()
 
 
 def test_references_and_highlight(client, main_uri):

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.8.4
+
+- Go to definition opens the Coconut source of code that's compiled into another directory (as with `coconut src dest`), where it used to open the compiled Python for anything imported from another file of the project. Going to a module opens its Coconut source too. (Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does the same from `coconut-develop` 3.4.0.post0.dev39 on.)
+- Highlight the `type` of Coconut's new type expressions (`cast(type int?, x)`, `:type (+)`, `class A(Box[type () -> int])`) and of `type` statements as a keyword. It's still highlighted as before where it's an ordinary name, as in `type(x)`.
+- Type checking: suggestions of how to write a tuple's type use Coconut's syntax, `(T1; ...; Tn)`, and mypy's notes about unchecked annotations are only shown for annotations in your code (as in Coconut's `coconut --lsp`).
+- Type checking: with versions of Coconut after 3.4.0, data patterns that can never match are reported, an error in a case of a `case def` is only shown once when several of its `type(...)` signatures have it, messages use the names in your code for the variables of `where` blocks and type parameters, and positional arguments in a pattern for a class that has no `__match_args__` are explained (as in Coconut's `coconut --lsp`).
+- Type checking with mypy: notes about the `type: ignore` comments that Coconut puts on the methods it compiles are no longer shown (as in Coconut's `coconut --lsp`).
+- Language server: a quick fix removes unused imports of custom operators (as in Coconut's `coconut --lsp`).
+- Language server: with `coconut.strict` on, everything `--strict` gives an error for is reported at once with versions of Coconut after 3.4.0, and nothing is reported twice with any version (as in Coconut's `coconut --lsp`).
+- The `docs` command and the `coconut_docs` MCP tool show all of the documentation for what you look up, rather than cutting it off. A search that finds several things shows the start of each, starting with what mentions the words the most.
+
 ## 2.8.3
 
 - Highlight Coconut's new `sentinel` built-in, a backport of Python 3.15's (PEP 661).
