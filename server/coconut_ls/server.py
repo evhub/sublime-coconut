@@ -17,6 +17,7 @@ from .compiler import (
 )
 from .folding import folding_ranges, merged_folds, selection_range
 from .hints import HintFinder
+from .imports import remove_import
 from .intel import ANALYSIS_LOCK, Analyzer, coconut_source_for, jedi_available
 from .protocol import (
     INVALID_PARAMS,
@@ -32,7 +33,7 @@ from .protocol import (
 from .resolve import Cancelled, Files
 from .semantic import TOKEN_MODIFIERS, TOKEN_TYPES, Highlighter, encode_tokens, merged_marks, token_edits
 from .sourcemap import CompiledDocument, LineDiff, word_at
-from .symbols import WorkspaceIndex, document_symbols, flatten_symbols, KIND_FUNCTION
+from .symbols import WorkspaceIndex, document_symbols, fit_to_source, flatten_symbols
 from .overlay import Overlay
 from .uris import path_to_uri, uri_to_path
 from .worker import CompileTimeout, WorkerClient
@@ -42,8 +43,8 @@ ASTRAL_RE = re.compile(u"[\U00010000-\U0010FFFF]")
 CHANGE_DEBOUNCE = 0.35
 MAX_REPAIRS = 3
 FIRST_COMPILE_WAIT = 5.0
-REPAIR_TIME_BUDGET = 4.0
 FORMAT_TIMEOUT = 120.0
+REPAIR_TIME_BUDGET = 4.0
 PREPARE_RENAME_TIME = 2.0
 ASK_AGAIN_AFTER = 0.2
 MAX_ASK_AGAIN = 3
@@ -96,13 +97,18 @@ class Document(object):
 
 class CoconutLanguageServer(object):
 
-    def __init__(self, conn, compiler=None):
+    def __init__(self, conn, compiler=None, default_settings=None):
         self.conn = conn
         self.compiler = compiler or WorkerClient()
         self.docs = {}
         self.cond = threading.Condition()
-        self.settings = dict(DEFAULT_SETTINGS)
+        self.default_settings = dict(DEFAULT_SETTINGS, **(default_settings or {}))
+        self.settings = dict(self.default_settings)
         self.python = None
+        # settings set on the command line (which are what clearing them in the editor goes back to) or by the editor, which take
+        #  precedence over the project configuration
+        self.default_explicit_settings = set(default_settings or ())
+        self.explicit_settings = set(self.default_explicit_settings)
         self.roots = []
         self.initialized = False
         self.shutting_down = False
@@ -112,6 +118,7 @@ class CoconutLanguageServer(object):
         self.files = Files(coconut_source_for)
         self.info = None
         self.reported_fatal = False
+        self.shows_status = False  # whether the client says itself what's wrong with the Coconut installation, going by coconut/status
         self.compile_thread = threading.Thread(target=self.compile_loop, name="coconut-compile")
         self.compile_thread.daemon = True
         self.mypy_queue = []
@@ -254,6 +261,7 @@ class CoconutLanguageServer(object):
                 roots.append(params["rootPath"])
         self.roots = [r for r in roots if r]
         self.update_settings(params.get("initializationOptions"))
+        self.shows_status = flatten_settings(params.get("initializationOptions")).get("showsStatus") is True
         capabilities = params.get("capabilities") or {}
         encodings = (capabilities.get("general") or {}).get("positionEncodings") or []
         self.utf32 = "utf-32" in encodings
@@ -277,7 +285,7 @@ class CoconutLanguageServer(object):
                 "documentSymbolProvider": True,
                 "workspaceSymbolProvider": True,
                 "renameProvider": {"prepareProvider": True},
-                "codeActionProvider": {"codeActionKinds": ["quickfix", "refactor.rewrite"]},
+                "codeActionProvider": {"codeActionKinds": ["quickfix", "refactor.rewrite", "source.fixAll"]},
                 "foldingRangeProvider": True,
                 "selectionRangeProvider": True,
                 "inlayHintProvider": True,
@@ -312,16 +320,23 @@ class CoconutLanguageServer(object):
     def update_settings(self, raw):
         flat = flatten_settings(raw)
         new = dict(self.settings)
+        explicit = set(self.explicit_settings)
         for key in DEFAULT_SETTINGS:
             if key in flat and flat[key] is not None and flat[key] != "":
                 new[key] = flat[key]
+                explicit.add(key)
+            elif key in flat:  # (it's been cleared in the editor)
+                new[key] = self.default_settings[key]
+                if key not in self.default_explicit_settings:
+                    explicit.discard(key)
         if "compileTimeout" in flat:
             try:
                 self.compiler.timeout = float(flat["compileTimeout"])
             except (TypeError, ValueError):
                 pass
-        changed = new != self.settings
+        changed = new != self.settings or explicit != self.explicit_settings
         self.settings = new
+        self.explicit_settings = explicit
         # (the interpreter or environment whose packages the code uses, if not found automatically; it isn't a
         #  compiler setting, so it's kept separately, and it can't be set by a project's configuration)
         if "python" in flat and (isinstance(flat["python"], str) or flat["python"] is None):
@@ -451,7 +466,9 @@ class CoconutLanguageServer(object):
 
     def compile_document(self, doc, text, version, settings):
         started = time.time()
+        config_diagnostics = []
         try:
+            settings, config_diagnostics = self.compiler.call("project_settings", {"settings": settings, "path": doc.path, "explicit": sorted(self.explicit_settings)})
             result = self.compiler.call("compile", {"code": text, "settings": settings})
         except CompileTimeout as err:
             result = {"compiled": None, "diagnostics": [{
@@ -468,7 +485,8 @@ class CoconutLanguageServer(object):
         if result.get("fatal"):
             if not self.reported_fatal:
                 self.reported_fatal = True
-                self.conn.notify("window/showMessage", {"type": MESSAGE_WARNING, "message": result["fatal"]})
+                if not self.shows_status:
+                    self.conn.notify("window/showMessage", {"type": MESSAGE_WARNING, "message": result["fatal"]})
             self.send_status()
         with self.cond:
             if self.docs.get(doc.uri) is not doc:
@@ -482,7 +500,7 @@ class CoconutLanguageServer(object):
             doc.compiled_version = version
             current = doc.version == version
             if current:
-                doc.diagnostics = result.get("diagnostics", [])
+                doc.diagnostics = config_diagnostics + result.get("diagnostics", [])
                 doc.compiled_event.set()
         if current:
             self.publish(doc)
@@ -766,7 +784,7 @@ class CoconutLanguageServer(object):
             text, good = doc.text, doc.good
         if good is None:
             return []
-        return document_symbols(good, LineDiff(good.source_lines, text.splitlines()).old_to_new)
+        return document_symbols(good, LineDiff(good.source_lines, text.splitlines()).old_to_new, self.reader(doc))
 
     def on_document_symbol(self, params):
         doc = self.get_doc(params)
@@ -790,6 +808,7 @@ class CoconutLanguageServer(object):
                     symbols.append(sym)
                 if kind != 13 and kind != 14:  # variables can't contain anything
                     stack.append((indent, sym))
+            symbols = fit_to_source(symbols, self.reader(doc))
         return symbols
 
     def on_workspace_symbol(self, params):
@@ -938,9 +957,15 @@ class CoconutLanguageServer(object):
         doc = self.get_doc(params)
         lines = doc.text.splitlines()
         context = params.get("context") or {}
-        only = context.get("only") or None
+        only = context.get("only")
+        actions = []
+        # (all the replacements that the compiler suggests, e.g. on save with VS Code's "source.fixAll")
+        if only is None or any(kind in ("source", "source.fixAll") for kind in only):
+            action = self.fix_all_action(doc, explicit=only is not None)
+            if action is not None:
+                actions.append(action)
         diagnostics = context.get("diagnostics", [])
-        actions = self.missing_case_actions(doc, params, diagnostics, only)
+        actions += self.missing_case_actions(doc, params, diagnostics, only)
         if only is not None and "quickfix" not in only:
             return actions
         actions += self.import_actions(doc, diagnostics)
@@ -948,16 +973,30 @@ class CoconutLanguageServer(object):
             line = diag["range"]["start"]["line"]
             text = lines[line] if 0 <= line < len(lines) else ""
             message = diag.get("message", "")
-            unused = re.search(r"(?:unused import '([\w.]+)'|'([\w.]+)' imported but unused)", message)
+            unused = unused_import_regex.search(message)
             if unused:
-                action = remove_import_action(doc.uri, lines, line, (unused.group(1) or unused.group(2)), diag)
+                action = self.remove_import_action(doc, lines, diag, next(group for group in unused.groups() if group), "custom operator" in message)
                 if action is not None:
                     actions.append(action)
-            unused_operator = re.search(r"unused import of custom operator '(\S+)'", message)
-            if unused_operator:
-                action = remove_import_action(doc.uri, lines, line, unused_operator.group(1), diag, is_operator=True)
-                if action is not None:
-                    actions.append(action)
+            if message.startswith("unnecessary from __future__ import") and future_import_line_regex.match(text):
+                actions.append({
+                    "title": "Remove unnecessary from __future__ import",
+                    "kind": "quickfix",
+                    "diagnostics": [diag],
+                    "isPreferred": True,
+                    "edit": {"changes": {doc.uri: [{"range": make_range(line, 0, line + 1, 0), "newText": ""}]}},
+                })
+            # (the replacement that the compiler suggests)
+            fix = (diag.get("data") or {}).get("fix")
+            if fix:
+                actions.append({
+                    "title": fix["title"],
+                    "kind": "quickfix",
+                    "diagnostics": [diag],
+                    "isPreferred": True,
+                    # (positions from the client are re-encoded with the response)
+                    "edit": {"changes": {doc.uri: [{"range": self.decode_range(fix["range"], lines), "newText": fix["newText"]}]}},
+                })
             if (diag.get("data") or {}).get("noqa") or "NOQA" in message:
                 if "NOQA" not in text:
                     end = len(text)
@@ -1021,6 +1060,45 @@ class CoconutLanguageServer(object):
                     "edit": {"changes": {doc.uri: to_text_edits(edits)}},
                 })
         return actions
+
+    def remove_import_action(self, doc, lines, diag, name, is_operator):
+        """An action that removes the import of something that a diagnostic says isn't used."""
+        start = self.decode_range(diag["range"], lines)["start"]
+        edit = remove_import(doc.text, self.reader(doc).statements(), start["line"], start["character"], name)
+        if edit is None:
+            return None
+        return {
+            "title": "Remove unused import " + ("of operator '" + name if is_operator else "'" + name.split(".")[-1]) + "'",
+            "kind": "quickfix",
+            "diagnostics": [diag],
+            "isPreferred": True,
+            "edit": {"changes": {doc.uri: to_text_edits([edit])}},
+        }
+
+    def fix_all_action(self, doc, explicit=False):
+        """An action that makes all the replacements that the compiler suggests in doc (if there are any, or, unless
+        explicitly asked for, if there are at least two), leaving out any that overlap."""
+        with self.cond:
+            fixes = [(diag.get("data") or {}).get("fix") for diag in doc.diagnostics]
+        fixes = sorted(
+            (fix for fix in fixes if fix),
+            key=lambda fix: (fix["range"]["start"]["line"], fix["range"]["start"]["character"]),
+        )
+        edits = []
+        last_end = None
+        for fix in fixes:
+            start, end = fix["range"]["start"], fix["range"]["end"]
+            if last_end is not None and (start["line"], start["character"]) < last_end:
+                continue
+            edits.append({"range": fix["range"], "newText": fix["newText"]})
+            last_end = (end["line"], end["character"])
+        if not edits or not explicit and len(edits) < 2:
+            return None
+        return {
+            "title": "Make all the changes Coconut suggests",
+            "kind": "source.fixAll",
+            "edit": {"changes": {doc.uri: edits}},
+        }
 
     def decode_range(self, rng, lines):
         """Convert a range from the client in UTF-16 columns (LSP's default) to code point columns."""
@@ -1100,7 +1178,7 @@ def apply_edit(text, rng, new_text):
 
     def offset(pos):
         line = min(pos["line"], len(lines))
-        off = sum(len(l) + 1 for l in lines[:line])
+        off = sum(len(ln) + 1 for ln in lines[:line])
         if line < len(lines):
             off += utf16_to_index(lines[line], pos["character"])
         return min(off, len(text))
@@ -1164,47 +1242,23 @@ def utf16_to_index(line, char):
 undefined_name_regex = re.compile(r"undefined name '(\w+)'|^[\"'](\w+)[\"'] is not defined|^Name \"(\w+)\" is not defined", re.U)
 
 
+# what diagnostics about imports that aren't used say (Coconut's, for names and custom operators, and pyflakes's)
+unused_import_regex = re.compile(r"unused import (?:of custom operator )?'(\S+)'|'(?:\S+ as )?([^' ]+)' imported but unused", re.U)
+
+
 # what type checkers say (see typecheck_messages.py) when there are missing cases
 missing_case_regex = re.compile(r"\bnot every (?:union variant|case data variant|possible value) is handled\b")
 
 
-# a whole line of just the import of a custom operator (and maybe a comment)
-operator_import_line_regex = re.compile(r"from\s+[\w.]+\s+import\s+:?operator\s+\S+\s*(?:#.*)?$")
+# a whole line of just a from __future__ import (and maybe a comment)
+future_import_line_regex = re.compile(r"\s*from\s+__future__\s+import\s+(?:\w+(?:\s*,\s*\w+)*|\(\s*\w+(?:\s*,\s*\w+)*\s*,?\s*\))\s*(?:#.*)?$")
 
 
-def remove_import_action(uri, lines, line, name, diag, is_operator=False):
-    text = lines[line] if 0 <= line < len(lines) else ""
-    if is_operator:
-        imported = "operator " + name
-        single = operator_import_line_regex.match(text)
-    else:
-        imported = name.split(".")[-1]
-        single = re.match(r"^\s*(?:import\s+[\w.]+(?:\s+as\s+\w+)?|from\s+[\w.]+\s+import\s+\w+(?:\s+as\s+\w+)?)\s*(?:#.*)?$", text)
-    if single:
-        edit = {"range": make_range(line, 0, line + 1, 0), "newText": ""}
-    else:
-        m = re.match(r"^(\s*from\s+[\w.]+\s+import\s+)(.+?)(\s*(?:#.*)?)$", text)
-        if not m or "(" in m.group(2):
-            return None
-        parts = [p.strip() for p in m.group(2).split(",")]
-        kept = [p for p in parts if re.sub(r"^:?operator\s+(?!as\b)", "operator ", p).split(" as ")[-1].strip() != imported]
-        if len(kept) == len(parts) or not kept:
-            return None
-        edit = {"range": make_range(line, 0, line, len(text)), "newText": m.group(1) + ", ".join(kept) + m.group(3)}
-    return {
-        "title": "Remove unused import of operator '{n}'".format(n=name) if is_operator else "Remove unused import '{n}'".format(n=imported),
-        "kind": "quickfix",
-        "diagnostics": [diag],
-        "isPreferred": True,
-        "edit": {"changes": {uri: [edit]}},
-    }
-
-
-def serve_stdio():
+def serve_stdio(default_settings=None):
     # (reading all of the files in a large workspace makes millions of objects, which takes twice as long when they're checked for
     #  garbage as often as they are by default)
     if hasattr(gc, "set_threshold"):  # (which PyPy doesn't have)
         gc.set_threshold(10000, 10, 10)
     conn = stdio_connection()
-    server = CoconutLanguageServer(conn)
+    server = CoconutLanguageServer(conn, default_settings=default_settings)
     return server.run()

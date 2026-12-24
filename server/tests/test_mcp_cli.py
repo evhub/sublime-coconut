@@ -236,6 +236,11 @@ def test_cli_format(tmp_path):
     # (the file's line endings are kept)
     assert messy.read_bytes() == FORMATTED.replace("\n", "\r\n").encode("utf-8")
     assert run_cli("format", "--check", str(tmp_path))[0] == 0
+    # (and its encoding, if it has a coding line)
+    latin = tmp_path / "latin.coco"
+    latin.write_bytes("# coding: latin-1\nx='\xe9'\n".encode("latin-1"))
+    assert run_cli("format", str(latin))[0] == 0
+    assert latin.read_bytes() == "# coding: latin-1\nx = '\xe9'\n".encode("latin-1")
     broken = tmp_path / "broken.coco"
     broken.write_text("x = (\n")
     code, out, err = run_cli("format", str(broken))
@@ -247,6 +252,38 @@ def test_cli_accepts_stdio_flag():
     proc = subprocess.Popen([sys.executable, SERVER, "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out, err = proc.communicate(b"", timeout=30)
     assert b"unrecognized arguments" not in err
+
+
+def test_cli_check_fixes_and_config(tmp_path):
+    from lsp_client import coconut_has_project_config, coconut_suggests_fixes
+    if not coconut_suggests_fixes() or not coconut_has_project_config():
+        pytest.skip("needs a version of Coconut with suggested fixes and project configuration")
+    path = tmp_path / "elsif.coco"
+    path.write_text("x = 1\nif x:\n    pass\nelsif x == 2:\n    pass\n")
+    code, out, err = run_cli("check", str(path), "--json")
+    assert json.loads(out)["diagnostics"][0]["fix"] == {"line": 4, "column": 1, "end_line": 4, "end_column": 6, "replacement": "elif"}
+    path.write_text("def total(xs):\n    acc = []\n    acc.append(sum(xs))\n    return acc\n")
+    assert "mutating method" not in run_cli("check", str(path))[1]
+    assert "mutating method" in run_cli("check", str(path), "--pure")[1]
+    (tmp_path / "pyproject.toml").write_text("[tool.coconut]\npure = true\n")
+    assert "mutating method" in run_cli("check", str(path))[1]
+
+
+def test_source_encodings(tmp_path):
+    from coconut_ls.uris import source_encoding
+    path = tmp_path / "module.coco"
+    for first_line, encoding in (
+        (b"x = 1", "utf-8"), (b"# -*- coding: latin-1 -*-", "iso-8859-1"), (b"#!/usr/bin/env coconut-run\n# vim: set fileencoding=cp1252 :", "cp1252"),
+        (b"\xef\xbb\xbfx = 1", "utf-8-sig"), (b"# coding: nonexistent", "utf-8"), (b"# coding: rot13", "utf-8"), (b"# coding: coconut", "utf-8"), (b"", "utf-8"),
+    ):
+        path.write_bytes(first_line + b"\n")
+        assert source_encoding(str(path)) == encoding, first_line
+    # names in files in other encodings can be found
+    (tmp_path / "accents.coco").write_bytes("# coding: latin-1\ndef caf\xe9() = '\xe9'\n".encode("latin-1"))
+    main = tmp_path / "main.coco"
+    main.write_text("from accents import caf\xe9\ncaf\xe9()\n", encoding="utf-8")
+    code, out, err = run_cli("definition", str(main), "2", "2")
+    assert code == 0 and "accents.coco:2:5:" in out, out + err
 
 
 def test_cli_check_pyright(tmp_path):

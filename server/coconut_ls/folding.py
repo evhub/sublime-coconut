@@ -5,7 +5,7 @@ A copy of Coconut's coconut/lsp/folding.py.
 
 import re
 
-from .scopes import CUSTOM_OP, GROUP, KEYWORDS, NAME, NUMBER, OP, STRING, last_line
+from .scopes import CUSTOM_OP, GROUP, KEYWORDS, NAME, NUMBER, OP, STRING, is_import_statement, last_line
 from .semantic import changed_lines
 
 # -----------------------------------------------------------------------------------------------------------------------
@@ -100,10 +100,6 @@ def fold_comments(comments, folds):
             first = line
         if line + 1 not in comments or _region_regex.match(comments[line + 1]):
             folds.append((first, line, COMMENT_FOLD))
-
-
-def is_import_statement(items):
-    return items[0].is_name("import", "from") and any(item.is_name("import") for item in items)
 
 
 def merged_folds(old_text, old_folds, new_text, new_folds):

@@ -1,8 +1,10 @@
 """A tiny synchronous LSP client for testing the server end to end over stdio."""
 
+import importlib.util
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -230,6 +232,26 @@ def coconut_collects_strict_errors():
     except ImportError:
         return False
     return hasattr(CoconutSyntaxError, "other_errors")
+
+
+def coconut_suggests_fixes():
+    """Whether the installed Coconut's errors and warnings can suggest a replacement."""
+    try:
+        from coconut.exceptions import CoconutSyntaxError
+    except ImportError:
+        return False
+    return hasattr(CoconutSyntaxError, "suggestion")
+
+
+def coconut_has_project_config():
+    """Whether the installed Coconut has project configuration ([tool.coconut] in pyproject.toml)."""
+    return importlib.util.find_spec("coconut.project_config") is not None
+
+
+def coconut_lists_redefined_builtins():
+    """Whether the installed Coconut has the header list the built-ins it imports in files that redefine some of them."""
+    from coconut_ls.compiler import compile_coconut
+    return re.search(r"from coconut\.__coconut__ import (?![*_])", compile_coconut("\\map = 1")["compiled"] or "") is not None
 
 
 def coconut_compiles(code):

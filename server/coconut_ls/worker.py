@@ -21,7 +21,7 @@ def worker_main():
     out = sys.stdout
     sys.stdout = sys.stderr  # anything Coconut prints must not corrupt the protocol
     from . import compiler
-    from .compiler import compile_coconut, coconut_info, format_document
+    from .compiler import compile_coconut, coconut_info, format_document, project_settings
     compiler.USE_INCREMENTAL = True
     for line in sys.stdin:
         line = line.strip()
@@ -36,6 +36,8 @@ def worker_main():
                 response["result"] = compile_coconut(params.get("code", ""), params.get("settings"))
             elif method == "info":
                 response["result"] = coconut_info()
+            elif method == "project_settings":
+                response["result"] = project_settings(params["settings"], params["path"], params["explicit"])
             elif method == "format":
                 response["result"] = format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"))
             elif method == "warm_up":
@@ -153,12 +155,14 @@ class InProcessCompiler(object):
     """Same interface as WorkerClient, but compiles in the current process (used by the CLI)."""
 
     def call(self, method, params=None, timeout=None):
-        from .compiler import compile_coconut, coconut_info, format_document
+        from .compiler import compile_coconut, coconut_info, format_document, project_settings
         params = params or {}
         if method == "compile":
             return compile_coconut(params.get("code", ""), params.get("settings"))
         if method == "info":
             return coconut_info()
+        if method == "project_settings":
+            return project_settings(params["settings"], params["path"], params["explicit"])
         if method == "format":
             return format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"))
         if method == "warm_up":

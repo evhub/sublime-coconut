@@ -18,7 +18,7 @@ from coconut_ls.intel import Analyzer, jedi_available
 from coconut_ls.resolve import Cancelled
 from lsp_client import (
     BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_has_case_data,
-    coconut_has_union, make_coconut_venv, make_venv, without_virtual_env,
+    coconut_has_project_config, coconut_has_union, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
 )
 
 MAIN = textwrap.dedent('''\
@@ -148,6 +148,69 @@ def test_syntax_error_diagnostic(client, project):
     assert [d for d in client.diagnostics(uri, version=2) if d["severity"] == 1] == []
 
 
+@pytest.mark.skipif(not coconut_suggests_fixes(), reason="needs a version of Coconut whose errors and warnings suggest how to fix them")
+def test_suggested_fixes(client, project):
+    # quick fixes that make the changes Coconut's errors and warnings suggest
+    for name, text, fixed in (
+        ("and_fix.coco", "x = y = 1\nif x && y:\n    pass\n", "x = y = 1\nif x and y:\n    pass\n"),
+        ("elif_fix.coco", "x = 1\nif x:\n    pass\nelsif x == 2:\n    pass\n", "x = 1\nif x:\n    pass\nelif x == 2:\n    pass\n"),
+        ("true_fix.coco", "x = true\n", "x = True\n"),
+        ("map_fix.coco", 'xs = ["\U0001F600"]\nys = ["\U0001F600"] |> map(str) |> list\n', 'xs = ["\U0001F600"]\nys = ["\U0001F600"] |> map$(str) |> list\n'),
+    ):
+        uri = client.open(os.path.join(project, name), text)
+        diags = [d for d in client.diagnostics(uri) if (d.get("data") or {}).get("fix")]
+        assert len(diags) == 1, (name, client.diagnostics(uri))
+        actions = client.request("textDocument/codeAction", {
+            "textDocument": td(uri), "range": diags[0]["range"], "context": {"diagnostics": diags},
+        })
+        fix, = [a for a in actions if a.get("isPreferred") and a["title"].startswith(("Replace ", "Remove "))]
+        assert "edit" in fix and fix["edit"]["changes"][uri][0]["range"] == diags[0]["data"]["fix"]["range"]
+        if "\U0001F600" not in text:  # (which take two UTF-16 code units)
+            assert apply_edits(text, fix["edit"]["changes"][uri]) == fixed, name
+        else:
+            assert fix["edit"]["changes"][uri][0]["range"] == rng(1, 15, 1, 23), fix
+    # (all at once, as with VS Code's "source.fixAll" on save)
+    assert "source.fixAll" in client.init_result["capabilities"]["codeActionProvider"]["codeActionKinds"]
+    text = "xs = [1]\nys = xs |> map(str) |> list()\ns = f{}\n"
+    uri = client.open(os.path.join(project, "fix_all.coco"), text)
+    client.diagnostics(uri)
+    actions = client.request("textDocument/codeAction", {
+        "textDocument": td(uri), "range": rng(0, 0, 0, 0), "context": {"diagnostics": [], "only": ["source.fixAll"]},
+    })
+    assert [a["kind"] for a in actions] == ["source.fixAll"], actions
+    assert apply_edits(text, actions[0]["edit"]["changes"][uri]) == "xs = [1]\nys = xs |> map$(str) |> list\ns = fs{}\n"
+    # (and unnecessary from __future__ imports can be removed)
+    text = "from __future__ import division  # old\nx = 1\n"
+    uri = client.open(os.path.join(project, "future_import.coco"), text)
+    diag, = [d for d in client.diagnostics(uri) if "__future__" in d["message"]]
+    assert diag.get("tags") == [1], diag  # (DiagnosticTag.Unnecessary, which editors show faded out)
+    actions = client.request("textDocument/codeAction", {"textDocument": td(uri), "range": diag["range"], "context": {"diagnostics": [diag]}})
+    remove, = [a for a in actions if a["title"] == "Remove unnecessary from __future__ import"]
+    assert apply_edits(text, remove["edit"]["changes"][uri]) == "x = 1\n"
+
+
+@pytest.mark.skipif(not coconut_has_project_config(), reason="needs a version of Coconut with project configuration")
+def test_project_config(tmp_path):
+    # the [tool.coconut] configuration in pyproject.toml, which the editor's target takes precedence over
+    impure = "def total(xs):\n    acc = []\n    acc.append(sum(xs))\n    return acc\n"
+    walrus = "if (n := 10) > 5:\n    print(n)\n"
+    (tmp_path / "pyproject.toml").write_text('[tool.coconut]\npure = true\ntarget = "2.7"\n')
+    client = LspClient(str(tmp_path))
+    try:
+        assert any("mutating method" in d["message"] for d in client.diagnostics(client.open(str(tmp_path / "impure.coco"), impure)))
+        uri = client.open(str(tmp_path / "walrus.coco"), walrus)
+        assert any(d["severity"] == 1 for d in client.diagnostics(uri))
+        client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"target": "sys"}}})
+        assert not any(d["severity"] == 1 for d in client.diagnostics(uri))
+        client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"target": ""}}})
+        assert any(d["severity"] == 1 for d in client.diagnostics(uri))
+        (tmp_path / "pyproject.toml").write_text("[tool.coconut]\npure = 1\n")
+        client.change(uri, walrus + "\n", 2)
+        assert any("invalid project configuration" in d["message"] for d in client.diagnostics(uri, version=2))
+    finally:
+        client.close()
+
+
 def test_reexports_not_unused(client, project):
     # imports like 'from os import path as path' are explicit re-exports (PEP 484), as are imports of names in __all__
     text = "from os import path as path\nimport sys as sys\nfrom os import sep\n__all__ = ['sep']\nimport json\n"
@@ -173,6 +236,23 @@ def test_lint_diagnostics(client, project):
     })
     titles = [a["title"] for a in actions]
     assert "Remove unused import 'sys'" in titles
+    # (and one of several imports, or one in brackets, which other lines and comments are left alone around)
+    for i, (import_text, name, removed) in enumerate((
+        ("import sys, json\njson\n", "sys", "import json\njson\n"),
+        ("import json, os.path as p  # both\njson\n", "p", "import json  # both\njson\n"),
+        ("from os import (\n    getcwd,\n    listdir,  # old\n    path,\n)\n(getcwd, path)\n", "listdir", "from os import (\n    getcwd,\n    path,\n)\n(getcwd, path)\n"),
+        ("from os import (getcwd, path as p)\ngetcwd\n", "p", "from os import (getcwd)\ngetcwd\n"),
+        ("from os import (\n    getcwd,\n)\nx = 1\n", "getcwd", "x = 1\n"),
+        ("def f():\n    import sys\nf()\n", "sys", "def f():\n    pass\nf()\n"),
+    )):
+        import_uri = client.open(os.path.join(project, "unused_import_{i}.coco".format(i=i)), import_text)
+        found = [d for d in client.diagnostics(import_uri) if "'" + name + "'" in d["message"] or "as " + name + "'" in d["message"]]
+        assert found, (import_text, client.diagnostics(import_uri))
+        actions = client.request("textDocument/codeAction", {
+            "textDocument": td(import_uri), "range": found[0]["range"], "context": {"diagnostics": found[:1]},
+        })
+        remove, = [a for a in actions if a["title"] == "Remove unused import '" + name + "'"]
+        assert apply_edits(import_text, remove["edit"]["changes"][import_uri]) == removed
     noqa = [d for d in diags if d.get("source") == "coconut" and "NOQA" in d["message"]]
     if noqa:
         actions = client.request("textDocument/codeAction", {
@@ -563,6 +643,19 @@ def «matching»(«value»):
         case _ = ‹fallback›
     where:
         «fallback» = 0
+def «case_where»(«value:case_where.value») =
+    match ‹value:case_where.value›:
+        case («w1», «w2») = ‹w1› + ‹w3› where:
+            «w3» = ‹w2› + ‹_w5›(1)
+            def «_w5»(«w4») = ‹w4›
+        case «w6» = match ‹w6›:
+            case 1 = ‹w7› where: «w7» = ‹w6› + ‹w8›
+            case _ =
+                «w9» = 1
+                ‹w9› + ‹w7:w7b› where:
+                    «w7:w7b» = ‹w8›
+        where:
+            «w8» = 1
 
 print(value matches («q1», ==‹q1›) for «value:genexp.value» in [(1, 1)])
 print([‹elem› + ‹inner:comp.inner› for «elem» in range(3) if ‹elem› for «inner:comp.inner» in range(‹elem›)])
@@ -1052,7 +1145,6 @@ def test_hover_union(client, project):
         assert "sum type" in result["contents"]["value"] and "#union" in result["contents"]["value"], (line, result)
 
 
-
 def test_hover_match_expression_case(client, project):
     text = 'def sign(n) = match n:\n    case 0 = "zero"\n    case _ = "nonzero"\nmatch [1]:\n    case [x]:\n        pass\n'
     uri = client.open(os.path.join(project, "match_expr_hover.coco"), text)
@@ -1064,6 +1156,52 @@ def test_hover_match_expression_case(client, project):
         assert "#match-expressions" in result["contents"]["value"], (line, result)
     result = client.request("textDocument/hover", {"textDocument": td(uri), "position": pos(text, 4, "case", 1)})
     assert "#match-expressions" not in result["contents"]["value"] and "DOCS.html#case" in result["contents"]["value"], result
+
+
+def test_symbols_from_source(client, project):
+    text = (
+        "from typing import Iterable, Any as Anything, TypeForm\n"
+        "import os.path\n"
+        "data Vec(x: int, y: int):\n"
+        "    case def scaled:\n"
+        "        case(self, 1) = self\n"
+        "        case(self, by) = (\n"
+        "            Vec(self.x * by, self.y * by)\n"
+        "        )\n"
+        "\n"
+        "# after\n"
+        "case def total:\n"
+        "    type(vecs: Iterable[Vec]) -> Anything\n"
+        "    case([]) = os.path.sep\n"
+        "    case(vecs) = 1\n"
+        "\n"
+        "last = (\n"
+        "    1\n"
+        ")\n"
+    )
+    uri = client.open(os.path.join(project, "symbols_from_source.coco"), text)
+    client.diagnostics(uri)
+    symbols = client.request("textDocument/documentSymbol", {"textDocument": td(uri)})
+    # (what's only imported isn't defined here, whatever imports are compiled to)
+    assert [s["name"] for s in symbols] == ["Vec", "total", "last"]
+    vec, total, last = symbols
+    # (each covers everything in it, for breadcrumbs and sticky scroll, including cases that aren't compiled to anything in it)
+    scaled, = [c for c in vec["children"] if c["name"] == "scaled"]
+    assert (scaled["range"]["start"]["line"], scaled["range"]["end"]["line"]) == (3, 7)
+    assert (vec["range"]["start"]["line"], vec["range"]["end"]) == (2, {"line": 7, "character": 9})
+    assert (total["range"]["start"]["line"], total["range"]["end"]["line"]) == (10, 13)
+    # (also while the file doesn't compile, and if it hasn't ever)
+    broken = text.replace("    case(vecs) = 1\n", "    case([x]) = 1\n    case(vecs) = 1 +\n")
+    for broken_uri, version in ((uri, 2), (os.path.join(project, "symbols_from_broken_source.coco"), 1)):
+        if version == 1:
+            broken_uri = client.open(broken_uri, broken)
+        else:
+            client.change(broken_uri, broken, version)
+        assert any(d["severity"] == 1 for d in client.diagnostics(broken_uri, version=version))
+        symbols = client.request("textDocument/documentSymbol", {"textDocument": td(broken_uri)})
+        total, = [s for s in symbols if s["name"] == "total"]
+        assert (total["range"]["start"]["line"], total["range"]["end"]["line"]) == (10, 14)
+
 
 def test_workspace_symbols(client, main_uri):
     result = client.request("workspace/symbol", {"query": "trip"})
@@ -1297,6 +1435,26 @@ def test_signature_help_shows_source(client, project):
             assert active in shown["label"]
 
 
+@pytest.mark.skipif(not coconut_lists_redefined_builtins(), reason="needs a version of Coconut whose header lists the built-ins it imports in files that redefine some")
+def test_redefined_builtins(client, project):
+    # (the header lists the built-ins that it imports in files that redefine some of them)
+    text = """from itertools import \\count
+\\map = 5
+def total(xs):
+    from functools import \\reduce
+    return reduce((+), xs)
+for \\takewhile in (count(map), total([])):
+    print(takewhile)
+data Point(first_coord, second_coord)
+points = [Point(1, 2)]
+"""
+    uri = client.open(os.path.join(project, "redefined.coco"), text)
+    assert client.diagnostics(uri) == []
+    client.change(uri, text + "points[0].", 2)
+    items = client.request("textDocument/completion", {"textDocument": td(uri), "position": {"line": 9, "character": 10}})
+    assert "first_coord" in [item["label"] for item in items["items"]]
+
+
 def test_compiled_request(client, main_uri):
     result = client.request("coconut/compiled", {"textDocument": td(main_uri)})
     assert result["upToDate"]
@@ -1314,6 +1472,11 @@ def test_settings_change_recompiles(client, project):
     diags = client.diagnostics(uri)
     assert any(d["severity"] == 1 for d in diags), diags
     client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"target": "sys"}}})
+    assert [d for d in client.diagnostics(uri) if d["severity"] == 1] == []
+    # (clearing it in the editor goes back to the default)
+    client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"target": "2.7"}}})
+    assert any(d["severity"] == 1 for d in client.diagnostics(uri))
+    client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"target": ""}}})
     assert [d for d in client.diagnostics(uri) if d["severity"] == 1] == []
 
 
@@ -1630,6 +1793,20 @@ def coconut_problem(tmp_path, **venv_options):
         client.close()
     assert status["python_executable"] == python
     return python, status, message
+
+
+def test_client_that_shows_status(tmp_path):
+    # editors that say themselves what's wrong with the Coconut installation, going by coconut/status, don't get a message about it too
+    python, env = make_coconut_venv(tmp_path / "venv")
+    client = LspClient(str(tmp_path), python=python, env=env, init_options={"showsStatus": True})
+    try:
+        client.open(str(tmp_path / "main.coco"), "x = 1\n")
+        methods = []
+        while methods.count("coconut/status") < 2:  # (once at the start, and once after what the message would be about)
+            methods.append(client.notifications.get(timeout=120)["method"])
+        assert "window/showMessage" not in methods, methods
+    finally:
+        client.close()
 
 
 def test_coconut_not_installed(tmp_path):
@@ -2097,6 +2274,34 @@ def test_import_actions(client, project):
         diag = {"range": rng(2, 17, 2, 21), "severity": 1, "message": message}
         actions = client.request("textDocument/codeAction", {"textDocument": td(uri), "range": diag["range"], "context": {"diagnostics": [diag]}})
         assert [action["title"] for action in actions] == ["Import 'json'"]
+
+
+def test_implementations_in_other_files(tmp_path):
+    uses = "from shapes import Shape\n\ndata = Shape()  # a class that Shape: is\ndef area(shape: Shape) = shape.area()\n"
+    files = {
+        "shapes.coco": "class Shape:\n    def area(self) = 0\nclass Square(Shape):\n    def area(self) = 1\n",
+        "names.coco": "from shapes import (  # (everything)\n    \\Shape,  # used :)\n    Square as Sq,\n)\n",
+        "all_names.coco": "from names import *\n",
+        "a.coco": "import shapes as s\n\nclass A(s.Shape): pass\n",
+        "b.coco": "from names import Shape as S\nFigure = S\nclass B(\n    Figure,\n):\n    def area(self) = 2\n",
+        "c.coco": "def make():\n    from all_names import Sq\n    data C(x) from Sq:\n        def area(self) = 3\n    C(1)\n",
+        "d.coco": "if True: from shapes import Shape as D0\nclass D(D0[int], metaclass=type):\n    x = 1\n",
+        "e.coco": "from shapes import operator ++, Shape as Sh\n\nclass E(Sh)\n",
+    }
+    files.update(("uses_{i}.coco".format(i=i), uses) for i in range(3))
+    write_files(tmp_path, files)
+    analyzer = Analyzer(str(tmp_path / "shapes.coco"), files["shapes.coco"], workspace_roots=[str(tmp_path)])
+
+    def found(line, name):
+        locations = analyzer.implementations(line, files["shapes.coco"].split("\n")[line].index(name))
+        return sorted((os.path.basename(loc[0]), loc[1]) for loc in locations)
+
+    assert found(0, "Shape") == [("a.coco", 2), ("b.coco", 2), ("c.coco", 2), ("d.coco", 1), ("e.coco", 2), ("shapes.coco", 2)]
+    assert found(1, "area") == [("b.coco", 5), ("c.coco", 3), ("shapes.coco", 3)]
+    # (going through everything in all of the files that only use a class would take a long time in a big project)
+    assert not any(os.path.basename(path).startswith("uses_") for path in analyzer.files.scopes)
+    references = analyzer.references(0, len("class "), everywhere=True)
+    assert set(os.path.basename(loc[0]) for loc in references) == set(files) - {"c.coco", "all_names.coco"}
 
 
 def test_goto_attributes_in_patterns(tmp_path):

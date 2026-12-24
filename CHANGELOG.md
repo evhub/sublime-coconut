@@ -2,8 +2,24 @@
 
 ## Unreleased
 
-(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev50 on.)
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev51 on.)
 
+- Fixed 2.9.0 losing what only Coconut 3.4.0's own language server did, which it no longer runs by default: the `[tool.coconut]` settings of the project's `pyproject.toml` (`target`, `strict`, and `pure`), quick fixes that make the changes that Coconut's errors and warnings suggest (also all at once and on save, as `source.fixAll`), removing unnecessary `from __future__` imports, fading out what's unnecessary, and errors being marked exactly where they are. They now work with every version of Coconut that has them, and `check --json` and the new `--pure` in the CLI and `pure` in the MCP server have them too.
+- `coconut.target` is now empty by default, which means the `target` that the project's `pyproject.toml` has under `[tool.coconut]`, or else `sys` as before.
+- Without the Python extension, the first interpreter that has Coconut is used, of the activated virtual environment, the `.venv` or `venv` around the file, `python3` or `python`, and the one that the `coconut` command runs with (so installing Coconut with `uv tool` or `pipx` is enough). Before, only `python3` was ever tried.
+- New command: `Coconut: Select Interpreter`, which also works without the Python extension. "Select Interpreter" in notifications didn't do anything without it.
+- If Coconut isn't installed for the interpreter that's selected but is for another one that's likely to be meant, the notification about it says so and offers to use that one. There's also only one notification about a missing Coconut rather than two, and not another one each time the language server restarts.
+- Installing Coconut from VS Code now works in virtual environments without pip, such as those that uv makes, and offers to make a virtual environment for the project if the selected Python belongs to the operating system and so can't have packages installed for it.
+- Coconut files are highlighted in workspaces that aren't trusted, where the extension used to be off completely. The language server and the commands that run code still need the workspace to be trusted, which the status bar says.
+- Formatting a file with a syntax error (such as on save) says so in the status bar rather than with a notification each time.
+- If the language server keeps crashing, the status bar shows it, and there's one notification, with a button to restart it.
+- The outline (and so breadcrumbs, sticky scroll, and going to a symbol) no longer lists what's only imported, and includes all of the lines of each function, class, and type rather than only its first one if the file has errors.
+- Removing an unused import works if it's one of several in the same statement, as in `import os, sys`, or in parentheses.
+- Going to the implementations of a class takes a fraction of the time in big projects, since only the files that could have them are read closely.
+- Clearing a setting, such as `coconut.target`, takes effect right away rather than after a restart.
+- Files that say their encoding, with a line like `# coding: latin-1`, are read (and formatted) with it, also if they're not open.
+- Names that are redefined on purpose with a backslash, as in `\map = ...`, no longer give warnings about the built-in that they replace, and names in a `where:` after the result of a case are understood (both need a Coconut newer than 3.4.0).
+- The status bar item's tooltip says whether the language server is the extension's or Coconut's own, and the tab with the compiled Python is called `file (compiled).py`, so that it's not mistaken for a file that's there.
 - On slow computers, semantic highlighting and inlay hints that there wasn't enough time to find everything for are completed soon after, rather than only after the next edit.
 
 ## 2.9.0
