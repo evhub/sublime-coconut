@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.8.5
+
+(Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does all of these but the first in the next version of `coconut-develop`.)
+
+- Go to definition and the commands like it wait for the language server while it's starting or restarting (such as right after opening the first Coconut file), where they used to say that there's no definition.
+- Go to definition finds nearly everything, and usually right away: it reads the Coconut source itself rather than looking for names in the compiled Python, so it works before a file has been compiled, while a file has errors in it, in projects that have never been compiled, and in files with any number of imports. It now finds type parameters, the names in `where` blocks, comprehensions, patterns, and the `type(...)` lines of `case def`s, keyword arguments, custom operators, and far more attributes. It goes to each case of a function with several (`addpattern def`), and to the name itself rather than to the same text elsewhere on the line.
+- If it isn't known what something is an attribute of, go to definition shows everything in the workspace with an attribute of that name, as long as there are only a few.
+- Go to definition on a Coconut built-in goes to the declaration in Coconut's type stub.
+- Find all references looks through all of the Coconut and Python files in the workspace rather than only the current file, and so does rename. If there's no way to tell whether something is a use of what's being renamed, renaming gives an error that says where that is rather than changing only some of the uses. Things that are defined outside of the workspace, such as in installed packages, can't be renamed.
+- New: go to implementations, for the classes that inherit from a class (such as the variants of a `union`) and the methods that override a method. The CLI has it too, as `implementations`.
+- Go to type definition works for far more things, and goes to Coconut source.
+
 ## 2.8.4
 
 - Go to definition opens the Coconut source of code that's compiled into another directory (as with `coconut src dest`), where it used to open the compiled Python for anything imported from another file of the project. Going to a module opens its Coconut source too. (Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does the same from `coconut-develop` 3.4.0.post0.dev39 on.)

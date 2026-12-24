@@ -9,7 +9,7 @@ This repository contains [Coconut](https://github.com/evhub/coconut) language su
   - type checking with [Pyright](https://github.com/microsoft/pyright) (whenever it's installed) or [mypy](https://mypy-lang.org), also mapped back to your Coconut source;
   - hover information: types, signatures, and docstrings, plus Coconut's own documentation for built-ins (`fmap`, `reduce`, ...), keywords (`match`, `data`, `where`, ...), and operators (`|>`, `..>`, `$`, `??`, ...);
   - completions (including while the file doesn't compile yet) and signature help;
-  - go to definition (including across `.coco` files), go to type definition, find references, highlight references, and rename;
+  - go to definition, type definition, and implementations, find references, highlight references, and rename, across all of the `.coco` files in the workspace;
   - document outline and workspace symbol search;
   - quick fixes to remove unused imports or suppress a warning with `# NOQA`;
   - formatting with Coconut's formatter (`coconut --format`), with versions of Coconut that have one.
@@ -142,6 +142,7 @@ python3 server/coconut_language_server.py compile file.coco --no-line-comments
 python3 server/coconut_language_server.py hover file.coco 12 5
 python3 server/coconut_language_server.py definition file.coco 12 5
 python3 server/coconut_language_server.py references file.coco 12 5
+python3 server/coconut_language_server.py implementations file.coco 12 5
 python3 server/coconut_language_server.py symbols file.coco
 python3 server/coconut_language_server.py format src/ --check      # list files that would be reformatted (without --check: reformat them)
 python3 server/coconut_language_server.py docs "|>"
