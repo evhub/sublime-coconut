@@ -2,7 +2,7 @@
     "name": "coconut",
     "displayName": "Coconut (Official)",
     "description": "Coconut language support: syntax highlighting, snippets, and a language server with errors, linting, hover docs, completions, go to definition, references, rename, and more.",
-    "version": "2.8.4",
+    "version": "2.8.5",
     "publisher": "evhub",
     "author": {
         "name": "evhub"
@@ -44,7 +44,7 @@
         "vendor": "python3 scripts/vendor.py",
         "vscode:prepublish": "python3 scripts/vendor.py",
         "test": "cd server && python3 -m pytest tests",
-        "test:unit": "node --test test/unit/cells.test.js test/unit/installation.test.js test/unit/runTest.test.js",
+        "test:unit": "node --test test/unit/cells.test.js test/unit/goto.test.js test/unit/installation.test.js test/unit/runTest.test.js",
         "package": "vsce package",
         "test:vscode": "node test/runTest.js"
     },

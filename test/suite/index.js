@@ -75,6 +75,27 @@ const tests = {
         assert.strictEqual(range.start.line, 3);
     },
 
+    async "go to definition while the language server is restarting"(doc) {
+        const restarted = vscode.commands.executeCommand("coconut.restartLanguageServer");
+        const locs = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", doc.uri, positionOf(doc, "Point(3", 1));
+        assert.strictEqual(locs.length, 1);
+        await restarted;
+        const again = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", doc.uri, positionOf(doc, "Point(3", 1));
+        assert.strictEqual(again.length, 1);
+    },
+
+    async "go to type definition, implementations, and references"(doc) {
+        const position = positionOf(doc, "p.norm");
+        const types = await vscode.commands.executeCommand("vscode.executeTypeDefinitionProvider", doc.uri, position);
+        assert.deepStrictEqual(types.map((loc) => (loc.range || loc.targetRange).start.line), [3]);
+        if ((process.env.COCONUT_TEST_SERVER || "bundled") === "bundled") {  // (older versions of 'coconut --lsp' don't have these)
+            const implementations = await vscode.commands.executeCommand("vscode.executeImplementationProvider", doc.uri, position.translate(0, 2));
+            assert.strictEqual(implementations.length, 1);
+        }
+        const references = await vscode.commands.executeCommand("vscode.executeReferenceProvider", doc.uri, position);
+        assert.strictEqual(references.length, 2);
+    },
+
     async "document symbols"(doc) {
         const symbols = await vscode.commands.executeCommand("vscode.executeDocumentSymbolProvider", doc.uri);
         assert.deepStrictEqual(symbols.map((s) => s.name), ["Point", "add", "p"]);
