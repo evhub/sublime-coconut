@@ -2281,9 +2281,10 @@ def test_import_actions(client, project):
         assert [action["title"] for action in actions] == ["Import 'json'"]
 
 
-def test_definitions_in_coconut_itself(tmp_path):
+def test_definitions_in_coconut_itself(tmp_path, monkeypatch):
     # not in the links to Coconut that are made for type checkers
     import coconut
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
     if not jedi_available():
         pytest.skip("finding what's in installed packages requires jedi")
     make_venv(tmp_path / ".venv", {})

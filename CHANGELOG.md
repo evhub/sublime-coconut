@@ -12,7 +12,7 @@
 - Installing Coconut from VS Code now works in virtual environments without pip, such as those that uv makes, and offers to make a virtual environment for the project if the selected Python belongs to the operating system and so can't have packages installed for it.
 - Coconut files are highlighted in workspaces that aren't trusted, where the extension used to be off completely. The language server and the commands that run code still need the workspace to be trusted, which the status bar says.
 - Formatting a file with a syntax error (such as on save) says so in the status bar rather than with a notification each time.
-- If the language server keeps crashing, the status bar shows it, and there's one notification, with a button to restart it.
+- If the language server can't be started or keeps crashing, the status bar shows it, and there's one notification about it, with a button to choose another interpreter or to restart it. Changing a setting that restarts the language server no longer gives an error notification.
 - The outline (and so breadcrumbs, sticky scroll, and going to a symbol) no longer lists what's only imported, and includes all of the lines of each function, class, and type rather than only its first one if the file has errors.
 - Going to the type definition of an attribute works even if it isn't known what it's an attribute of, as in `map$(.price)`, like going to its definition does. Going to something in Coconut itself, such as `coconut.api`, opens the installed file rather than a link to it in `~/.coconut_stubs`.
 - Removing an unused import works if it's one of several in the same statement, as in `import os, sys`, or in parentheses.

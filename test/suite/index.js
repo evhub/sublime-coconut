@@ -214,6 +214,45 @@ const tests = {
         assert.deepStrictEqual(contributes.commands.map((c) => c.command).filter((command) => !registered.includes(command)), []);
     },
 
+    async "a language server that can't be started or keeps crashing"(doc) {
+        await vscode.window.showTextDocument(doc);
+        const folder = vscode.workspace.workspaceFolders[0].uri.fsPath;
+        const api = await vscode.extensions.getExtension("evhub.coconut").activate();
+        const setting = (name, value) => vscode.workspace.getConfiguration("coconut").update("languageServer." + name, value, vscode.ConfigurationTarget.Workspace);
+        const status = (description, icon, tooltip) => waitFor(description, () => {
+            const shown = api.status();
+            return shown.text.includes(icon) && (shown.tooltip.value || shown.tooltip).includes(tooltip);
+        });
+        await status("the language server", "$(check)", "Coconut");
+
+        await setting("pythonPath", path.join(folder, "missing", "python"));
+        await status("a language server that can't be started", "$(error)", "couldn't start");
+        // (one that exits rather than answering)
+        await setting("pythonPath", undefined);
+        const python = process.env.COCONUT_TEST_PYTHON;
+        await setting("command", [python, "-c", ""]);
+        await status("a language server that exits", "$(error)", "couldn't start");
+
+        const server = path.join(folder, "crashing_server.py");
+        fs.writeFileSync(server, [
+            "import json, sys",
+            "length = int(sys.stdin.buffer.readline().split(b':')[1])",
+            "while sys.stdin.buffer.readline().strip(): pass",
+            "message = json.loads(sys.stdin.buffer.read(length).decode('utf-8'))",
+            "answer = json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': {'capabilities': {}}}).encode('utf-8')",
+            "sys.stdout.buffer.write(b'Content-Length: %d\\r\\n\\r\\n' % len(answer) + answer)",
+            "sys.stdout.buffer.flush()",
+            "sys.stdin.buffer.readline()",
+        ].join("\n"));
+        await setting("command", [python, server]);
+        await status("a language server that keeps crashing", "$(error)", "keeps crashing");
+
+        await setting("command", undefined);
+        await status("the language server again", "$(check)", "Coconut");
+        const locs = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", doc.uri, positionOf(doc, "Point(3", 1));
+        assert.strictEqual(locs.length, 1);
+    },
+
     async "show compiled Python"(doc, editor) {
         await vscode.window.showTextDocument(doc);
         await vscode.commands.executeCommand("coconut.showCompiledPython");

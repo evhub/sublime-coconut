@@ -226,6 +226,13 @@ function serverSettings() {
 }
 
 class CoconutLanguageClient extends LanguageClient {
+    started = false;
+
+    error(message, data, showNotification) {
+        // (startClient says what's wrong if it can't be started)
+        super.error(message, data, this.started && showNotification);
+    }
+
     handleFailedRequest(type, token, error, defaultValue, ...rest) {
         // (a file with errors in it can't be formatted, which shouldn't give a notification every time it's saved when it's
         // formatted on save, as its errors are shown already)
@@ -281,22 +288,22 @@ async function startClient() {
         // (showsStatus: that Coconut isn't installed or can't be loaded is said here rather than by the server, going by coconut/status)
         initializationOptions: Object.assign({ showsStatus: true }, serverSettings()),
         outputChannel: outputChannel,
+        initializationFailedHandler: () => false,
         errorHandler: {
-            error: (...args) => defaultErrorHandler.error(...args),
+            error: async (...args) => ({ ...await defaultErrorHandler.error(...args), handled: true }),  // (closing is what matters)
             closed: async () => {
                 // (if it never started, or it's been replaced, then that's what's said below or nothing)
-                const result = started && client === newClient ? await defaultErrorHandler.closed() : { action: CloseAction.DoNotRestart };
+                const result = newClient.started && client === newClient ? await defaultErrorHandler.closed() : { action: CloseAction.DoNotRestart };
                 if (result.action !== CloseAction.DoNotRestart) {
                     return result;
                 }
-                if (started && client === newClient) {
+                if (newClient.started && client === newClient) {
                     serverCrashed();
                 }
                 return { action: CloseAction.DoNotRestart, handled: true };
             },
         },
     };
-    let started = false;
     const newClient = new CoconutLanguageClient("coconut", "Coconut Language Server", serverOptions, clientOptions);
     const defaultErrorHandler = newClient.createDefaultErrorHandler();
     newClient.onDidChangeState((event) => {
@@ -314,7 +321,10 @@ async function startClient() {
     client = newClient;
     try {
         await newClient.start();
-        started = true;
+        if (!newClient.isRunning()) {  // (start() doesn't always fail if the server exits while it's starting)
+            throw new Error("the language server exited");
+        }
+        newClient.started = true;
         const info = (newClient.initializeResult && newClient.initializeResult.serverInfo) || {};
         serverKind = info.name === "coconut-language-server" ? "bundled" : (info.name === "coconut-lsp" ? "coconut" : null);
         log("Connected to " + (info.name || "a language server") + (info.version ? " " + info.version : ""));
@@ -1132,6 +1142,8 @@ async function activate(context) {
     // queued like restarts, so a restart requested while this start is in progress (e.g. by the Python extension
     // reporting its interpreter during startup) waits for it instead of leaving two servers running
     await queueClientChange(startClient);
+    // (for the integration tests, which can't see what's in the status bar otherwise)
+    return { status: () => ({ text: statusItem.text, tooltip: statusItem.tooltip }) };
 }
 
 function deactivate() {
