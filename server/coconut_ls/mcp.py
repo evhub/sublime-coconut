@@ -39,6 +39,9 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": dict(
             SOURCE_PROPS,
             strict={"type": "boolean", "description": "Enable Coconut's --strict style checks"},
+            pure={"type": "boolean", "description": (
+                "Enable Coconut's --pure checks, which flag reassignment, mutation, and other impure code "
+                "(optional; use it for projects that enable --pure)")},
             pyright={"type": "boolean", "description": (
                 "Type-check the compiled code with Pyright (by default, whenever Pyright is installed; "
                 "set it to false to skip type checking, or true to require it)")},
@@ -142,15 +145,17 @@ class McpServer(object):
         self.writer = writer or sys.stdout
         self.engines = {}
 
-    def engine(self, target=None, strict=False, mypy=False, pyright=False):
+    def engine(self, target=None, strict=False, mypy=False, pure=False, pyright=False):
         from .cli import Engine
-        key = (target or "", bool(strict), bool(mypy), pyright)
+        key = (target or "", bool(strict), bool(mypy), bool(pure), pyright)
         if key not in self.engines:
             settings = {}
             if target:
                 settings["target"] = target
             if strict:
                 settings["strict"] = True
+            if pure:
+                settings["pure"] = True
             if pyright:
                 settings["pyright"] = pyright
             if mypy:
@@ -249,7 +254,7 @@ class McpServer(object):
         from .cli import collect_files, diag_to_json
         # (Pyright type checking is on by default, but only if it's installed)
         pyright = args.get("pyright")
-        engine = self.engine(args.get("target"), args.get("strict"), args.get("mypy"), "auto" if pyright is None else pyright)
+        engine = self.engine(args.get("target"), args.get("strict"), args.get("mypy"), args.get("pure"), "auto" if pyright is None else pyright)
         path, code = self._source(args)
         files = [path] if code is not None else collect_files([path])
         lines = []

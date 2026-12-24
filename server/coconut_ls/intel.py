@@ -52,6 +52,7 @@ from .sourcemap import (
     word_occurrences,
 )
 from .symbols import COCONUT_EXTENSIONS, find_definition_in_text
+from .uris import source_encoding
 
 try:
     import jedi
@@ -388,6 +389,11 @@ class Analyzer(object):
             if from_coconut:
                 return map_into_coconut_file(module_path, real, name.line - 1, name.name)
             module_path = real
+        if installed_stub_dir is not None and os.path.normcase(module_path).startswith(os.path.normcase(os.path.join(installed_stub_dir, ""))):
+            # (which has links to, or copies of, what's installed)
+            installed_path = os.path.join(base_stub_dir, module_path[len(installed_stub_dir) + 1:])
+            if os.path.isfile(installed_path):
+                module_path = installed_path
         if module_path.endswith(".py"):
             coco = coconut_source_for(module_path)
             if coco is not None:
@@ -559,14 +565,16 @@ class Analyzer(object):
         use = self.use_at(line, col)
         if use is None:
             return []
-        locations = []
-        for result in self.resolver().type_definitions(self.path, use):
-            if isinstance(result, External):
-                locations += self.external_locations(result, infer=True)
-            else:
-                locations += self.locations([result])
-        if not locations:
-            locations = self.compiled_locations(line, col, lambda script, jl, jc: script.infer(jl, jc))
+
+        def find(guess=False):
+            return [
+                location for result in self.resolver().type_definitions(self.path, use, guess)
+                for location in (self.external_locations(result, infer=True) if isinstance(result, External) else self.locations([result]))
+            ]
+        locations = find() or self.compiled_locations(line, col, lambda script, jl, jc: script.infer(jl, jc))
+        if not locations and use.kind == ATTR:
+            # (as with definitions, if it isn't known what it's an attribute of)
+            locations = find(guess=True)
         return list(OrderedDict.fromkeys(locations))
 
     def implementations(self, line, col, cancelled=None):
@@ -653,7 +661,13 @@ class Analyzer(object):
                     if coconut_builtin and "_coconut" in formatted:
                         continue
                 parts.append(formatted)
-        if use is not None:
+        # (without jedi, one of Coconut's built-ins is only known by where it is in the type stub, which can have any number of overloads)
+        if (
+            not parts and found and use.kind != ATTR and isinstance(found[0], Found)
+            and found[0].path == coconut_stub_file() and docs.lookup(word) is not None
+        ):
+            coconut_builtin = True
+        elif use is not None:
             for find in (
                 lambda: found,
                 # (as with definitions, a Python built-in, or an attribute of something that isn't known)
@@ -740,7 +754,7 @@ class Analyzer(object):
             lines = self.lines
         else:
             try:
-                with open(path, encoding="utf-8") as f:
+                with open(path, encoding=source_encoding(path)) as f:
                     lines = f.read().splitlines()
             except (OSError, UnicodeDecodeError):
                 return None
@@ -1206,7 +1220,7 @@ def describe_uses(uses, limit=3):
     return ", ".join(places[:limit]) + (" and {n} more".format(n=len(places) - limit) if len(places) > limit else "")
 
 
-_HEADER_IMPORT = "\nfrom coconut.__coconut__ import *"  # (followed by a pyright: ignore comment in newer versions)
+_HEADER_IMPORT = "\nfrom coconut.__coconut__ import _coconut"  # (the one before it can be in an 'if TYPE_CHECKING:')
 # (newer versions of Coconut use _coconut.NamedTuple, and older ones _coconut.typing.NamedTuple)
 _TYPED_DATA_RE = re.compile(r'_coconut\.(?:typing\.)?NamedTuple\("(\w+)", \[(.*)\]\)\)')
 
@@ -1217,7 +1231,7 @@ def jedi_friendly(code):
     alias or the functional typing.NamedTuple form used for 'data' types."""
     if _HEADER_IMPORT not in code:
         return code
-    code = code.replace(_HEADER_IMPORT, _HEADER_IMPORT + "; import collections as _coconut_ls_collections", 1)
+    code = code.replace(_HEADER_IMPORT, "\nimport collections as _coconut_ls_collections; " + _HEADER_IMPORT.lstrip(), 1)
     code = code.replace("_coconut.collections.namedtuple(", "_coconut_ls_collections.namedtuple(")
 
     def typed(m):
@@ -1328,7 +1342,7 @@ def coconut_source_for(py_path):
 def map_into_coconut_file(py_path, coco_path, py_line, name):
     """Map a line of a compiled .py file to its .coco source: (coco_path, line, start, end)."""
     try:
-        with open(coco_path, encoding="utf-8") as f:
+        with open(coco_path, encoding=source_encoding(coco_path)) as f:
             coco_text = f.read()
     except (OSError, UnicodeDecodeError):
         return coco_path, 0, 0, 0

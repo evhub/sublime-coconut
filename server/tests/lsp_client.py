@@ -1,8 +1,10 @@
 """A tiny synchronous LSP client for testing the server end to end over stdio."""
 
+import importlib.util
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -12,11 +14,16 @@ SERVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 class LspClient(object):
 
-    def __init__(self, root, init_options=None, cwd=None, env=None, python=None, capabilities=None):
+    def __init__(self, root, init_options=None, cwd=None, env=None, python=None, capabilities=None, time_limit=None):
         self.requested = queue.Queue()  # the methods of the requests that the server has made
+        # these tests are for the bundled server, even where 'coconut --lsp' is installed
+        cmd = [python or sys.executable, SERVER, "--server", "bundled"]
+        if time_limit is not None:
+            # (how many seconds it has for finding what names are, whatever else the computer is doing)
+            code = "import sys; sys.path[0] = {path!r}; from coconut_ls import resolve, semantic, server; semantic.MAX_RESOLVE_TIME = resolve.INFER_TIME = {time}; server.serve_stdio()"
+            cmd = [python or sys.executable, "-c", code.format(path=os.path.dirname(SERVER), time=time_limit)]
         self.proc = subprocess.Popen(
-            # these tests are for the bundled server, even where 'coconut --lsp' is installed
-            [python or sys.executable, SERVER, "--server", "bundled"],
+            cmd,
             cwd=cwd,
             env=env,
             stdin=subprocess.PIPE,
@@ -225,6 +232,26 @@ def coconut_collects_strict_errors():
     except ImportError:
         return False
     return hasattr(CoconutSyntaxError, "other_errors")
+
+
+def coconut_suggests_fixes():
+    """Whether the installed Coconut's errors and warnings can suggest a replacement."""
+    try:
+        from coconut.exceptions import CoconutSyntaxError
+    except ImportError:
+        return False
+    return hasattr(CoconutSyntaxError, "suggestion")
+
+
+def coconut_has_project_config():
+    """Whether the installed Coconut has project configuration ([tool.coconut] in pyproject.toml)."""
+    return importlib.util.find_spec("coconut.project_config") is not None
+
+
+def coconut_lists_redefined_builtins():
+    """Whether the installed Coconut has the header list the built-ins it imports in files that redefine some of them."""
+    from coconut_ls.compiler import compile_coconut
+    return re.search(r"from coconut\.__coconut__ import (?![*_])", compile_coconut("\\map = 1")["compiled"] or "") is not None
 
 
 def coconut_compiles(code):

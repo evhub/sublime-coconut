@@ -1,8 +1,8 @@
 {
     "name": "coconut",
     "displayName": "Coconut (Official)",
-    "description": "Coconut language support: syntax highlighting, snippets, and a language server with errors, linting, hover docs, completions, go to definition, references, rename, and more.",
-    "version": "2.9.0",
+    "description": "Coconut, the functional language that compiles to Python: errors as you type, go to definition, completions, hover docs, type checking, formatting, running code and cells, and syntax highlighting.",
+    "version": "2.10.0",
     "publisher": "evhub",
     "author": {
         "name": "evhub"
@@ -40,11 +40,25 @@
     "activationEvents": [
         "onLanguage:coconut"
     ],
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": "limited",
+            "description": "Coconut files are only highlighted: errors, hover, completions, go to definition, and running code need the Python that the workspace says to use.",
+            "restrictedConfigurations": [
+                "coconut.languageServer.pythonPath",
+                "coconut.languageServer.command"
+            ]
+        },
+        "virtualWorkspaces": {
+            "supported": "limited",
+            "description": "Coconut files are only highlighted, since the language server needs them to be on this computer."
+        }
+    },
     "scripts": {
         "vendor": "python3 scripts/vendor.py",
         "vscode:prepublish": "python3 scripts/vendor.py",
         "test": "cd server && python3 -m pytest tests",
-        "test:unit": "node --test test/unit/cells.test.js test/unit/goto.test.js test/unit/installation.test.js test/unit/runTest.test.js",
+        "test:unit": "node --test test/unit/cells.test.js test/unit/goto.test.js test/unit/installation.test.js test/unit/interpreters.test.js test/unit/project.test.js test/unit/runTest.test.js",
         "package": "vsce package",
         "test:vscode": "node test/runTest.js"
     },
@@ -98,9 +112,10 @@
             "properties": {
                 "coconut.target": {
                     "type": "string",
-                    "default": "sys",
-                    "markdownDescription": "The Python version to target when compiling (Coconut's `--target`), e.g. `sys` (the Python running Coconut), `3`, `3.8`, `2.7`. Used for errors in the editor and by the Run/Compile commands.",
+                    "default": "",
+                    "markdownDescription": "The Python version to target when compiling (Coconut's `--target`), e.g. `sys` (the Python running Coconut), `3`, `3.8`, `2.7`. Used for errors in the editor and by the Run/Compile commands. By default, the `target` that the project's `pyproject.toml` has under `[tool.coconut]`, or `sys` if it doesn't have one.",
                     "examples": [
+                        "",
                         "sys",
                         "3",
                         "3.8",
@@ -113,7 +128,7 @@
                 "coconut.strict": {
                     "type": "boolean",
                     "default": false,
-                    "markdownDescription": "Enable Coconut's `--strict` mode: report style issues (e.g. trailing semicolons, unused imports) as warnings."
+                    "markdownDescription": "Enable Coconut's `--strict` mode: report style issues (e.g. trailing semicolons, unused imports) as warnings. Also on for projects whose `pyproject.toml` has `strict = true` under `[tool.coconut]`."
                 },
                 "coconut.cells.codeLens": {
                     "type": "boolean",
@@ -135,7 +150,7 @@
                     "enumDescriptions": [
                         "The newer of Coconut's own language server (`coconut --lsp`), if the installed Coconut has one, and the server bundled with this extension.",
                         "Always Coconut's own language server (`coconut --lsp`; requires `pip install \"coconut[lsp]\"`).",
-                        "Always the server bundled with this extension (adds lint, mypy, rename, Coconut docs on hover, and more)."
+                        "Always the server bundled with this extension (which works with every version of Coconut)."
                     ],
                     "default": "auto",
                     "markdownDescription": "Which Coconut language server to run."
@@ -144,7 +159,7 @@
                     "type": "string",
                     "default": "",
                     "scope": "resource",
-                    "markdownDescription": "The Python interpreter used to run the language server and the Run/Compile commands; it must have Coconut installed (`pip install coconut`). Defaults to the interpreter selected in the Python extension, else `python3`/`python`."
+                    "markdownDescription": "The Python interpreter used to run the language server and the Run/Compile commands; it must have Coconut installed (`pip install coconut`). Defaults to the interpreter selected in the Python extension, or, without it, to the first one that has Coconut of the `.venv` or `venv` around the file, `python3`/`python`, and the one that the `coconut` command runs with."
                 },
                 "coconut.languageServer.command": {
                     "type": "array",
@@ -256,6 +271,11 @@
             {
                 "command": "coconut.runSelection",
                 "title": "Run Selection/Line in Coconut Interpreter",
+                "category": "Coconut"
+            },
+            {
+                "command": "coconut.selectInterpreter",
+                "title": "Select Interpreter",
                 "category": "Coconut"
             },
             {

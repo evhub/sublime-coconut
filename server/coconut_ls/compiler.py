@@ -29,6 +29,7 @@ STRICT_HINT_RE = re.compile(r"\s*\((?:remove --pure to dismiss; )?remove --stric
 DEFAULT_SETTINGS = {
     "target": "sys",
     "strict": False,
+    "pure": False,
     "lint": True,
     "pyright": False,
     "mypy": False,
@@ -42,6 +43,36 @@ INCREMENTAL_MAX_LEN = 20480
 
 _coconut_lock = threading.Lock()
 _current_setup = None
+
+
+def project_settings(settings, path, explicit=()):
+    """Apply the [tool.coconut] configuration in the pyproject.toml that applies to the given file.
+
+    Settings named in explicit (set on the command line or by the editor) take precedence for
+    target, and the project configuration can only turn strict and pure checks on. Returns
+    (settings, diagnostics), with a diagnostic if the configuration is invalid."""
+    if not path:
+        return settings, []
+    try:
+        from coconut.project_config import find_project_config
+    except Exception:  # (older versions of Coconut have no project configuration, and what's wrong with a Coconut that can't be loaded is reported by compiling)
+        return settings, []
+    try:
+        config = find_project_config(path)
+    except Exception as err:
+        return settings, [{
+            "range": make_range(0, 0, 0, 0), "severity": SEVERITY_WARNING, "source": "coconut",
+            "message": "ignoring invalid project configuration: " + str(err),
+        }]
+    if not config:
+        return settings, []
+    new = dict(settings)
+    if "target" in config and "target" not in explicit:
+        new["target"] = config["target"]
+    for key in ("strict", "pure", "use_mypy_types"):
+        if config.get(key):
+            new[key] = True
+    return new, []
 
 
 # the distributions on PyPI that install the coconut package (coconut-develop is the development version)
@@ -289,9 +320,11 @@ def _setup(settings):
     #  to below Python 3.12 (Coconut's use_mypy_types setup option, which was called infer_variance=False
     #  before; no_infer_variance is the old name of the use_mypy_types setting)
     use_mypy_types = bool(settings.get("mypy") or settings.get("use_mypy_types") or settings.get("no_infer_variance"))
-    key = (str(settings.get("target") or "sys"), bool(settings.get("strict")), use_mypy_types)
+    key = (str(settings.get("target") or "sys"), bool(settings.get("strict")), bool(settings.get("pure")), use_mypy_types)
     if key != _current_setup:
         kwargs = dict(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, no_wrap=True, minify=False)
+        if key[2] and _setup_accepts("pure"):
+            kwargs["pure"] = True
         if use_mypy_types:
             if _setup_accepts("use_mypy_types"):
                 kwargs["use_mypy_types"] = True
@@ -308,8 +341,39 @@ def make_range(start_line, start_col, end_line, end_col):
     }
 
 
+def _location_range(err, source_lines):
+    """Compute an LSP range for a CoconutSyntaxError (or subclass) from its location."""
+    from coconut.exceptions import CoconutParseError
+    line, col, end_line, end_col = err.location
+    if isinstance(err, CoconutParseError):
+        # the location spans from the start of the failing statement to the failure point;
+        # point at the failure itself
+        line, col = end_line, end_col
+        end_line, end_col = line, col
+    last = len(source_lines) - 1
+    line, end_line = max(0, min(line, last)), max(0, min(end_line, last))
+    doc_line = source_lines[line]
+    col = max(0, min(col, len(doc_line)))
+    end_col = max(0, min(end_col, len(source_lines[end_line])))
+    if (end_line, end_col) <= (line, col):
+        # highlight the token at the error location (or the last character of the line)
+        end_line = line
+        m = re.match(r"\w+|\S", doc_line[col:])
+        if m:
+            end_col = col + len(m.group(0))
+        elif doc_line.rstrip():
+            end_col = len(doc_line.rstrip())
+            col = min(col, max(end_col - 1, 0))
+        else:
+            end_col = col
+    return make_range(line, col, end_line, end_col)
+
+
 def _error_range(err, source_lines):
     """Compute an LSP range for a CoconutSyntaxError (or subclass)."""
+    if getattr(err, "location", None) is not None and source_lines:
+        return _location_range(err, source_lines)
+    # (older versions of Coconut only say where in a snippet of the code the error is)
     args = list(getattr(err, "args", ())) + [None] * 7
     _, snippet, point, ln, _, endpoint, _ = args[:7]
     if not ln:
@@ -356,6 +420,8 @@ def _error_range(err, source_lines):
 
 
 def _error_message(err):
+    if getattr(err, "bare_message", None):
+        return err.bare_message.split("\n", 1)[0]
     args = list(getattr(err, "args", ())) + [None] * 5
     message = args[0] if isinstance(args[0], str) else str(err)
     # some errors embed a rendered snippet of the code; keep just the message itself
@@ -388,6 +454,81 @@ def _reanchor_on_quoted_name(diag, source_lines):
         diag["tags"] = [TAG_UNNECESSARY]
 
 
+# characters of operators, which, like word characters, can't be next to a replaced operator without changing it
+_operator_chars = "!%&*+-/<=>@^|~"
+
+
+def _joins(left, right):
+    """Whether the characters left and right are part of the same word or operator."""
+    if not left or not right:
+        return False
+    if re.match(r"\w\w\Z", left + right, re.U):
+        return True
+    return left in _operator_chars and right in _operator_chars
+
+
+def _shown_fix_text(text, max_len=40):
+    """Show the text of a fix on one line, shortened if it's long."""
+    text = re.sub(r"\s*\n\s*", " ", text)
+    return text if len(text) <= max_len else text[:max_len - 3] + "..."
+
+
+def _suggestion_fix(suggestion, source_lines, rng):
+    """Turn a compiler error's suggestion (old, new), a replacement of the text old at or near the error with new,
+    into {"title": ..., "range": ..., "newText": ...} for a quick fix, using the occurrence of old (as a whole word
+    or operator) on the error's lines closest to where the error starts, or None if there isn't one."""
+    old, new = suggestion
+    if not old or not source_lines:
+        return None
+    last_line = len(source_lines) - 1
+    first = max(0, min(rng["start"]["line"], last_line))
+    last = max(first, min(rng["end"]["line"] + old.count("\n"), last_line))
+    text = "\n".join(source_lines[first:last + 1])
+    target = rng["start"]["character"]
+    best = None
+    # (the text the error's range covers, if it's old, is what to replace, whatever's around it, as for an
+    #  invalid escape sequence followed by a letter or digit)
+    if rng["start"]["line"] == first and rng["end"]["line"] == first and rng["end"]["character"] - target == len(old) and text.startswith(old, target):
+        start = -1
+        best = target
+    else:
+        start = text.find(old)
+    while start != -1:
+        end = start + len(old)
+        before = text[start - 1] if start else ""
+        after = text[end] if end < len(text) else ""
+        if not _joins(before, old[0]) and not _joins(old[-1], after):
+            if best is None or abs(start - target) < abs(best - target):
+                best = start
+        start = text.find(old, start + 1)
+    if best is None:
+        return None
+    end = best + len(old)
+    before = text[best - 1] if best else ""
+    after = text[end] if end < len(text) else ""
+    # (keeping words apart, as in 'a&&b' -> 'a and b', unless old was already joined to them, or was itself a word
+    #  next to them, as in 'range range(10)' -> 'range(10)')
+    if re.match(r"\w", new, re.U) and not re.match(r"\w", old[0], re.U) and not _joins(before, old[0]) and (re.match(r"\w", before, re.U) or before and before in ")]}'\""):
+        new = " " + new
+    if re.search(r"\w\Z", new, re.U) and not re.search(r"\w\Z", old, re.U) and not _joins(old[-1], after) and (re.match(r"\w", after, re.U) or after and after in "([{'\""):
+        new += " "
+
+    def position(index):
+        line_offset = text.count("\n", 0, index)
+        return first + line_offset, index - (text.rfind("\n", 0, index) + 1)
+
+    (start_line, start_col), (end_line, end_col) = position(best), position(end)
+    if new.strip():
+        title = "Replace '{old}' with '{new}'".format(old=_shown_fix_text(old.strip()), new=_shown_fix_text(new.strip()))
+    else:
+        title = "Remove '{old}'".format(old=_shown_fix_text(old.strip()))
+    return {
+        "title": title,
+        "range": make_range(start_line, start_col, end_line, end_col),
+        "newText": new,
+    }
+
+
 def _err_to_diagnostic(err, source_lines, severity):
     from coconut.exceptions import CoconutSyntaxError
     name = type(err).__name__
@@ -404,8 +545,19 @@ def _err_to_diagnostic(err, source_lines, severity):
     _reanchor_on_quoted_name(diag, source_lines)
     if "deprecated" in diag["message"].lower():
         diag["tags"] = [TAG_DEPRECATED]
+    # (code that can just be removed, like the '(object)' in 'class A(object):', which editors show faded out)
+    elif diag["message"].startswith(("unnecessary ", "found semicolon at end of line")):
+        diag["tags"] = [TAG_UNNECESSARY]
+    data = {}
     if "NOQA" in diag["message"]:
-        diag["data"] = {"noqa": True}
+        data["noqa"] = True
+    suggestion = getattr(err, "suggestion", None)
+    if suggestion is not None:
+        fix = _suggestion_fix(suggestion, source_lines, diag["range"])
+        if fix is not None:
+            data["fix"] = fix
+    if data:
+        diag["data"] = data
     return diag
 
 
@@ -584,7 +736,9 @@ def _coconut_star_names():
     return _star_import_names
 
 
-STAR_IMPORT_RE = re.compile(r"^from coconut\.__coconut__ import \*\s*$", re.MULTILINE)
+# (from 3.4.0 on, the header has a comment after this, and Coconut itself warns about undefined names, so pyflakes shouldn't: it would
+#  only add names that it can't tell are defined, such as those in strings that aren't annotations)
+OLD_STAR_IMPORT_RE = re.compile(r"^from coconut\.__coconut__ import \*\s*$", re.MULTILINE)
 
 # pyflakes message classes we never report, since they're artifacts of compilation
 IGNORED_PYFLAKES = (
@@ -650,10 +804,12 @@ def lint_compiled(source, compiled):
         return []
     import ast
 
-    # make the header's star import explicit so pyflakes can detect undefined names
-    names = _coconut_star_names()
-    explicit = "from coconut.__coconut__ import " + ", ".join(names) if names else "pass"
-    checked = STAR_IMPORT_RE.sub(lambda m: explicit, compiled, count=1)
+    # make the header's star import explicit so pyflakes can detect undefined names, if Coconut is too old to do that itself
+    checked = OLD_STAR_IMPORT_RE.sub(
+        lambda m: "from coconut.__coconut__ import " + ", ".join(_coconut_star_names()) if _coconut_star_names() else "pass",
+        compiled,
+        count=1,
+    )
     import warnings
     try:
         with warnings.catch_warnings():
@@ -673,6 +829,12 @@ def lint_compiled(source, compiled):
         src = doc.line_map[line] if 0 <= line < len(doc.line_map) else None
         if src is None:
             continue
+        # (what's imported by the header, which lists the built-ins it imports in files that redefine some of them, is meant to
+        #  be redefined)
+        if kind in ("RedefinedWhileUnused", "ImportShadowedByLoopVar"):
+            earlier_line = message.message_args[1].lineno - 1 if hasattr(message.message_args[1], "lineno") else message.message_args[1] - 1
+            if 0 <= earlier_line < len(doc.line_map) and doc.line_map[earlier_line] is None:
+                continue
         args = [a for a in getattr(message, "message_args", ()) if isinstance(a, str)]
         if any("_coconut" in a for a in args):
             continue

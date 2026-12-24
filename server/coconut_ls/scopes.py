@@ -651,11 +651,15 @@ class FileScopes(object):
             self.block(children, scope, bind)
         self.suite = outer_suite
 
-    def where_block(self, children, scope):
+    def where_block(self, children, scope, items=()):
+        """Get the scope of a where: block, whose statements are children, other than any on the same line, which is items."""
         where_scope = Scope("where", scope, self.suite)
         outer_suite = self.suite
         self.suite = where_scope.suite
-        self.block(children, where_scope, where_scope)
+        if items:
+            self.statement(items, children, where_scope, where_scope)
+        else:
+            self.block(children, where_scope, where_scope)
         self.suite = outer_suite
         return where_scope
 
@@ -1058,9 +1062,10 @@ class FileScopes(object):
     def simple_statement(self, items, children, scope, bind):
         """Go through an assignment or an expression (or a return, etc.)."""
         # <stmt> where: (or <targets> = where:)
-        if len(items) > 1 and items[-1].is_op(":") and items[-2].is_name("where"):
-            where_scope = self.where_block(children, scope)
-            items = items[:-2]
+        where = next((i for i in range(len(items) - 1) if items[i].is_name("where") and items[i + 1].is_op(":")), None)
+        if where is not None and (where or where == len(items) - 2) and find_name(items[:where], ("lambda", "\u03bb")) is None:
+            where_scope = self.where_block(children, scope, items[where + 2:])
+            items = items[:where]
             children = []
             if items and items[-1].is_op("="):
                 for target in split_at(items[:-1], "="):
@@ -2161,6 +2166,10 @@ def last_line(statement):
         statement = statement.children[-1]
     line, col = max(item.end_position() for item in statement.items)
     return line - 1 if col == 0 else line
+
+
+def is_import_statement(items):
+    return items[0].is_name("import", "from") and any(item.is_name("import") for item in items)
 
 
 def last_position(items):

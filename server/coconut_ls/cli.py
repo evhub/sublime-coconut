@@ -25,12 +25,13 @@ import re
 import sys
 
 from . import COCONUT_VERSION, __version__
+from .uris import source_encoding
 
 SEVERITY_NAMES = {1: "error", 2: "warning", 3: "info", 4: "hint"}
 
 
 def read_file(path):
-    with io.open(path, encoding="utf-8") as f:
+    with io.open(path, encoding=source_encoding(path)) as f:
         return f.read()
 
 
@@ -53,7 +54,8 @@ def format_files(paths, check=False):
     from .compiler import format_document
     results = []
     for path in collect_files(paths):
-        with io.open(path, encoding="utf-8", newline="") as f:
+        encoding = source_encoding(path)
+        with io.open(path, encoding=encoding, newline="") as f:
             text = f.read()
         result = format_document(text, path)
         if "error" in result:
@@ -62,7 +64,7 @@ def format_files(paths, check=False):
             results.append((path, "unchanged", result["warnings"]))
         else:
             if not check:
-                with io.open(path, "w", encoding="utf-8", newline="") as f:
+                with io.open(path, "w", encoding=encoding, newline="") as f:
                     f.write(result["formatted"])
             results.append((path, "formatted", result["warnings"]))
     return results
@@ -88,10 +90,14 @@ class Engine(object):
         path = os.path.abspath(path)
         if text is None:
             text = read_file(path)
-        key = (path, text, json.dumps(self.settings, sort_keys=True))
+        # only explicitly passed options are in self.settings, so they all take precedence
+        settings, config_diagnostics = self.compiler.call("project_settings", {"settings": self.settings, "path": path, "explicit": sorted(self.settings)})
+        key = (path, text, json.dumps(settings, sort_keys=True))
         if key not in self.cache:
             from .compiler import first_error_line, repair_source
-            result = self.compiler.call("compile", {"code": text, "settings": self.settings})
+            result = self.compiler.call("compile", {"code": text, "settings": settings})
+            if config_diagnostics:
+                result = dict(result, diagnostics=config_diagnostics + result.get("diagnostics", []))
             good = CompiledDocument(text, result["compiled"]) if result.get("compiled") is not None else None
             repaired, diags = text, result.get("diagnostics", [])
             for _ in range(3):
@@ -101,7 +107,7 @@ class Engine(object):
                 repaired = repair_source(repaired, line) if line is not None else None
                 if repaired is None:
                     break
-                attempt = self.compiler.call("compile", {"code": repaired, "settings": dict(self.settings, lint=False)})
+                attempt = self.compiler.call("compile", {"code": repaired, "settings": dict(settings, lint=False)})
                 diags = attempt.get("diagnostics", [])
                 if attempt.get("compiled") is not None:
                     good = CompiledDocument(repaired, attempt["compiled"])
@@ -145,7 +151,7 @@ class Engine(object):
 
 def diag_to_json(path, diag):
     start, end = diag["range"]["start"], diag["range"]["end"]
-    return {
+    result = {
         "file": path,
         "line": start["line"] + 1,
         "column": start["character"] + 1,
@@ -156,6 +162,18 @@ def diag_to_json(path, diag):
         "code": diag.get("code"),
         "message": diag.get("message", ""),
     }
+    # (the replacement that the compiler suggests)
+    fix = (diag.get("data") or {}).get("fix")
+    if fix:
+        fix_start, fix_end = fix["range"]["start"], fix["range"]["end"]
+        result["fix"] = {
+            "line": fix_start["line"] + 1,
+            "column": fix_start["character"] + 1,
+            "end_line": fix_end["line"] + 1,
+            "end_column": fix_end["character"] + 1,
+            "replacement": fix["newText"],
+        }
+    return result
 
 
 def find_missing_cases(engine, paths):
@@ -215,6 +233,7 @@ def make_parser():
     def common(p, json_flag=True):
         p.add_argument("--target", default=None, help="Python version to target (default: sys)")
         p.add_argument("--strict", action="store_true", help="enable Coconut's --strict style checks")
+        p.add_argument("--pure", action="store_true", help="enable Coconut's --pure functional-purity checks")
         p.add_argument("--no-lint", action="store_true", help="don't run pyflakes on the compiled code")
         if json_flag == "check":
             p.add_argument("--pyright", action="store_true", help="also type-check the compiled code with Pyright")
@@ -268,6 +287,8 @@ def settings_from(args):
         settings["target"] = args.target
     if getattr(args, "strict", False):
         settings["strict"] = True
+    if getattr(args, "pure", False):
+        settings["pure"] = True
     if getattr(args, "no_lint", False):
         settings["lint"] = False
     if getattr(args, "pyright", False):
