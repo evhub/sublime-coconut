@@ -781,7 +781,8 @@ def describe_uses(uses, limit=3):
 
 
 _HEADER_IMPORT = "\nfrom coconut.__coconut__ import *"  # (followed by a pyright: ignore comment in newer versions)
-_TYPED_DATA_RE = re.compile(r'_coconut\.typing\.NamedTuple\("(\w+)", \[(.*)\]\)\)')
+# (newer versions of Coconut use _coconut.NamedTuple, and older ones _coconut.typing.NamedTuple)
+_TYPED_DATA_RE = re.compile(r'_coconut\.(?:typing\.)?NamedTuple\("(\w+)", \[(.*)\]\)\)')
 
 
 def jedi_friendly(code):

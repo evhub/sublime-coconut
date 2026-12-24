@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.7
+
+(Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does the same from `coconut-develop` 3.4.0.post0.dev44 on.)
+
+- MyPy's and Pyright's errors in statements with multi-line strings in them are now shown, which they weren't at all before.
+
 ## 2.8.6
 
 (Coconut's own `coconut --lsp`, which the extension uses if the installed Coconut has it, does the same from `coconut-develop` 3.4.0.post0.dev43 on.)

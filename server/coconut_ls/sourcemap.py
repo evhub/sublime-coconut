@@ -10,6 +10,8 @@ import difflib
 import re
 
 LINE_COMMENT_RE = re.compile(r"\s*#(\d+) \(line in Coconut source\)\s*$")
+COMPILED_CODE_START_RE = re.compile(r"# Compiled Coconut: -+[ \t]*$")
+END_OF_STRING_RE = re.compile(r'.*?("""|\'\'\')')
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 STRING_PREFIX_CHARS = "rRbBuUfFtT"
 
@@ -165,6 +167,30 @@ class CompiledDocument(object):
         ci, c = candidates[min(index, len(candidates) - 1)]
         return ci, c + (col - start)
 
+    def uncommented_source_line(self, line):
+        """The source line that a compiled line without a line-number comment came from, or None if it's in the header or after all of the code.
+
+        Only the last line of a statement with a multi-line string in it can have a comment, so that depends on the next one that does
+        (this is the same as get_uncommented_source_line in Coconut's coconut/tracebacks.py, which only newer Coconuts have)."""
+        for end_line in range(line + 1, len(self.line_map)):
+            if COMPILED_CODE_START_RE.match(self.compiled_lines[end_line]):
+                return None
+            src = self.line_map[end_line]
+            if src is not None:
+                break
+        else:
+            return None
+        # Coconut's line number for the statement is the line the string ends on, unless the statement is in parentheses
+        end_of_string = END_OF_STRING_RE.match(self.compiled_lines[end_line])
+        if end_of_string is None or not self.source_line(src).startswith(end_of_string.group(0)):
+            return src
+        start = max(0, src - (end_line - line))
+        # (the expressions in an f-string can be on more lines in the source than in the compiled code)
+        for i in range(start, -1, -1):
+            if '"""' in self.source_lines[i] or "'''" in self.source_lines[i]:
+                return i
+        return start
+
     def compiled_to_source(self, line, col=None, word=None):
         """Map a compiled position (optionally on identifier word) back to a source position.
 
@@ -173,7 +199,9 @@ class CompiledDocument(object):
             return None
         src = self.line_map[line]
         if src is None:
-            return None
+            src = self.uncommented_source_line(line)
+            if src is None:
+                return None
         src_line = self.source_line(src)
         if word is None and col is not None:
             found = word_at(self.compiled_line(line), col)
@@ -182,7 +210,7 @@ class CompiledDocument(object):
         if word:
             # find which occurrence of word (across all compiled lines from this source line) this is
             index = 0
-            for ci in self.src_to_compiled.get(src, []):
+            for ci in [line] if self.line_map[line] is None else self.src_to_compiled.get(src, []):
                 occ = word_occurrences(self.compiled_line(ci), word)
                 if ci == line:
                     if col is not None:
