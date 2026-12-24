@@ -177,6 +177,43 @@ const tests = {
         await vscode.commands.executeCommand("workbench.action.files.revert");
     },
 
+    async "the project's configuration, and making the changes that Coconut suggests"() {
+        const folder = vscode.workspace.workspaceFolders[0].uri.fsPath;
+        const open = async (name, text) => {
+            fs.writeFileSync(path.join(folder, name), text);
+            const opened = await vscode.workspace.openTextDocument(path.join(folder, name));
+            await vscode.window.showTextDocument(opened);
+            return opened;
+        };
+        fs.writeFileSync(path.join(folder, "pyproject.toml"), "[tool.coconut]\ntarget = \"2.7\"\n");
+        try {
+            const walrus = await open("walrus.coco", "if (n := 10) > 5:\n    print(n)\n");
+            await waitFor("an error about the target", () => vscode.languages.getDiagnostics(walrus.uri).find((d) => d.message.includes("target")));
+        } finally {
+            fs.unlinkSync(path.join(folder, "pyproject.toml"));
+        }
+        const fixable = await open("fixable.coco", "x = y = 1\nif x && y:\n    pass\n");
+        await waitFor("an error with a fix", () => vscode.languages.getDiagnostics(fixable.uri).length > 0);
+        await vscode.commands.executeCommand("editor.action.fixAll");
+        await waitFor("the fix", () => fixable.getText() === "x = y = 1\nif x and y:\n    pass\n");
+        await vscode.commands.executeCommand("workbench.action.files.save");
+    },
+
+    async "formatting a file with a syntax error"() {
+        const file = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, "broken.coco");
+        fs.writeFileSync(file, "x = (\n");
+        const doc = await vscode.workspace.openTextDocument(file);
+        // (which would be rejected if it were an error to show)
+        const edits = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", doc.uri, { tabSize: 4, insertSpaces: true });
+        assert.ok(!edits || edits.length === 0, JSON.stringify(edits));
+    },
+
+    async "commands"() {
+        const registered = await vscode.commands.getCommands(true);
+        const { contributes } = vscode.extensions.getExtension("evhub.coconut").packageJSON;
+        assert.deepStrictEqual(contributes.commands.map((c) => c.command).filter((command) => !registered.includes(command)), []);
+    },
+
     async "show compiled Python"(doc, editor) {
         await vscode.window.showTextDocument(doc);
         await vscode.commands.executeCommand("coconut.showCompiledPython");
