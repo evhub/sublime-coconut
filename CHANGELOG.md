@@ -14,6 +14,7 @@
 - Formatting a file with a syntax error (such as on save) says so in the status bar rather than with a notification each time.
 - If the language server keeps crashing, the status bar shows it, and there's one notification, with a button to restart it.
 - The outline (and so breadcrumbs, sticky scroll, and going to a symbol) no longer lists what's only imported, and includes all of the lines of each function, class, and type rather than only its first one if the file has errors.
+- Going to the type definition of an attribute works even if it isn't known what it's an attribute of, as in `map$(.price)`, like going to its definition does. Going to something in Coconut itself, such as `coconut.api`, opens the installed file rather than a link to it in `~/.coconut_stubs`.
 - Removing an unused import works if it's one of several in the same statement, as in `import os, sys`, or in parentheses.
 - Going to the implementations of a class takes a fraction of the time in big projects, since only the files that could have them are read closely.
 - Clearing a setting, such as `coconut.target`, takes effect right away rather than after a restart.

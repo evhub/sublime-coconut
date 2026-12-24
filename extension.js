@@ -110,15 +110,21 @@ async function getPython(resource) {
     return await interpreters.firstWithCoconut(pythons) || pythons[0] || (process.platform === "win32" ? "python" : "python3");
 }
 
+// the path of a file from the first workspace folder, or null if it isn't in it
+function relativeToFolder(file) {
+    const folder = workspaceFolderOf();
+    const relative = folder && folder.uri.scheme === "file" ? path.relative(folder.uri.fsPath, file) : "";
+    return relative && !relative.startsWith("..") && !path.isAbsolute(relative) ? relative : null;
+}
+
 // run Coconut with an interpreter from now on (which only Coconut's own setting says, as it needn't be the one for Python files)
 async function usePython(python) {
     if (await getPython(activeResource()) !== python) {
-        const folder = workspaceFolderOf();
-        const relative = folder && folder.uri.scheme === "file" ? path.relative(folder.uri.fsPath, python) : "";
-        const inFolder = relative && !relative.startsWith("..") && !path.isAbsolute(relative);
+        // (with more than one folder, which one ${workspaceFolder} is depends on the file)
+        const relative = (vscode.workspace.workspaceFolders || []).length === 1 ? relativeToFolder(python) : null;
         await config().update(
             "languageServer.pythonPath",
-            inFolder ? "${workspaceFolder}/" + relative.split(path.sep).join("/") : python,
+            relative ? "${workspaceFolder}/" + relative.split(path.sep).join("/") : python,
             vscode.workspace.workspaceFolders ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global,
         );  // (which restarts the language server)
     } else {
@@ -141,7 +147,7 @@ async function selectInterpreter() {
     const pythons = candidatePythons(activeResource());
     const picked = await vscode.window.showQuickPick(
         Promise.all(pythons.map(async (python) => ({
-            label: python, description: await interpreters.hasCoconut(python) ? "has Coconut" : "doesn't have Coconut",
+            label: relativeToFolder(python) || python, description: await interpreters.hasCoconut(python) ? "has Coconut" : "doesn't have Coconut", python,
         }))).then((items) => [...(hasPythonExtension ? [same] : []), ...items, browse]),
         { title: "Coconut: Select Interpreter", placeHolder: "The Python interpreter to run Coconut with" },
     );
@@ -160,7 +166,7 @@ async function selectInterpreter() {
             await usePython(files[0].fsPath);
         }
     } else if (picked) {
-        await usePython(picked.label);
+        await usePython(picked.python);
     }
 }
 
@@ -266,6 +272,12 @@ async function startClient() {
     const clientOptions = {
         documentSelector: DOCUMENT_SELECTOR,
         synchronize: { configurationSection: "coconut" },
+        middleware: {
+            workspace: {
+                // (which doesn't work, and doesn't have to, if the setting that's changed is one that restarts the language server)
+                didChangeConfiguration: (sections, next) => next(sections).catch((err) => log("Couldn't send the settings: " + err)),
+            },
+        },
         // (showsStatus: that Coconut isn't installed or can't be loaded is said here rather than by the server, going by coconut/status)
         initializationOptions: Object.assign({ showsStatus: true }, serverSettings()),
         outputChannel: outputChannel,
@@ -392,28 +404,31 @@ async function onStatus(status) {
     }
     lastStatus = status;
     updateStatusItem();
+    if (status.coconut_version) {
+        warnedAbout = null;
+        return;
+    }
     const problem = installation.coconutProblem(status).message;
-    if (!status.coconut_version && warnedAbout !== problem) {
-        warnedAbout = problem;
-        const action = installation.installAction(status);
-        const select = "Select Interpreter";
-        const other = await interpreters.firstWithCoconut(candidatePythons(activeResource()).filter((python) => python !== status.python_executable));
-        const use = "Use That One";
-        if (count !== statusCount) {
-            return;
-        }
-        vscode.window.showWarningMessage(
-            installation.coconutWarning(status, other),
-            ...(other ? [use] : []), ...(action ? [action.label] : []), select,
-        ).then((choice) => {
-            if (other && choice === use) {
-                usePython(other);
-            } else if (action && choice === action.label) {
-                vscode.commands.executeCommand("coconut.installCoconut");
-            } else if (choice === select) {
-                vscode.commands.executeCommand("coconut.selectInterpreter");
-            }
-        });
+    if (warnedAbout === problem) {
+        return;
+    }
+    warnedAbout = problem;
+    const action = installation.installAction(status);
+    const select = "Select Interpreter";
+    const use = "Use That One";
+    const other = await interpreters.firstWithCoconut(candidatePythons(activeResource()).filter((python) => python !== status.python_executable));
+    if (warnedAbout !== problem) {  // (it's changed in the meantime)
+        return;
+    }
+    const choice = await vscode.window.showWarningMessage(
+        installation.coconutWarning(status, other), ...(other ? [use] : []), ...(action ? [action.label] : []), select,
+    );
+    if (choice === use) {
+        await usePython(other);
+    } else if (action && choice === action.label) {
+        await installCoconut();
+    } else if (choice === select) {
+        await selectInterpreter();
     }
 }
 

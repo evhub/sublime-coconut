@@ -1,7 +1,7 @@
 {
     "name": "coconut",
     "displayName": "Coconut (Official)",
-    "description": "Coconut language support: syntax highlighting, snippets, and a language server with errors, linting, hover docs, completions, go to definition, references, rename, and more.",
+    "description": "Coconut, the functional language that compiles to Python: errors as you type, go to definition, completions, hover docs, type checking, formatting, running code and cells, and syntax highlighting.",
     "version": "2.9.0",
     "publisher": "evhub",
     "author": {
