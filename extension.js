@@ -12,10 +12,16 @@ const cp = require("child_process");
 const vscode = require("vscode");
 const { LanguageClient, TransportKind, State } = require("vscode-languageclient/node");
 const cells = require("./cells");
+const goto = require("./goto");
 const installation = require("./installation");
 
 const COMPILED_SCHEME = "coconut-compiled";
 const DOCS_URL = "https://coconut.readthedocs.io/en/latest/DOCS.html";
+// the documents that the language server is for
+const DOCUMENT_SELECTOR = [
+    { scheme: "file", language: "coconut" },
+    { scheme: "untitled", language: "coconut" },
+];
 
 let client = null;
 let extensionContext = null;
@@ -24,6 +30,7 @@ let lastStatus = null;
 let outputChannel = null;
 // starts, stops, and restarts of the language client run one at a time, in order
 let restarting = Promise.resolve();
+let clientChanges = 0;  // how many of them haven't finished
 const compiledViews = new vscode.EventEmitter();
 
 function config(resource) {
@@ -128,10 +135,7 @@ async function startClient() {
         options: { env: Object.assign({}, process.env, { PYTHONIOENCODING: "utf-8" }) },
     };
     const clientOptions = {
-        documentSelector: [
-            { scheme: "file", language: "coconut" },
-            { scheme: "untitled", language: "coconut" },
-        ],
+        documentSelector: DOCUMENT_SELECTOR,
         synchronize: { configurationSection: "coconut" },
         initializationOptions: serverSettings(),
         outputChannel: outputChannel,
@@ -203,7 +207,10 @@ async function stopClient() {
 }
 
 function queueClientChange(change) {
-    restarting = restarting.then(change, change);
+    clientChanges++;
+    restarting = restarting.then(change, change).finally(() => {
+        clientChanges--;
+    });
     return restarting;
 }
 
@@ -878,6 +885,7 @@ async function activate(context) {
         vscode.commands.registerCommand("coconut.runCellsBelow", (uri, line) => runCells(uri, line, "below")),
         vscode.commands.registerCommand("coconut.runSelection", runSelection),
         vscode.languages.registerCodeLensProvider({ language: "coconut" }, cellCodeLenses),
+        ...goto.registerWhileStarting(vscode.languages, DOCUMENT_SELECTOR, () => (clientChanges > 0 ? restarting : null), () => client),
         vscode.window.onDidChangeActiveTextEditor(() => updateHasCells()),
         vscode.workspace.onDidChangeTextDocument((event) => {
             const editor = vscode.window.activeTextEditor;
