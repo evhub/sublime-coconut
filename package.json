@@ -193,6 +193,22 @@
                 }
             }
         },
+        "semanticTokenModifiers": [
+            {
+                "id": "declaring",
+                "description": "For keywords that start a definition, such as data, union, and type."
+            }
+        ],
+        "semanticTokenScopes": [
+            {
+                "language": "coconut",
+                "scopes": {
+                    "keyword.declaring": [
+                        "storage.type.class.coconut"
+                    ]
+                }
+            }
+        ],
         "commands": [
             {
                 "command": "coconut.showCompiledPython",

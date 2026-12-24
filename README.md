@@ -100,7 +100,7 @@ The Coconut language server then starts automatically for Coconut files, using `
 }
 ```
 
-LSP: Format File formats a Coconut file with Coconut's formatter (with a version of Coconut that has one); to do that whenever you save, set `"lsp_format_on_save": true` in Preferences → Package Settings → LSP → Settings.
+LSP: Format File formats a Coconut file with Coconut's formatter (with a version of Coconut that has one); to do that whenever you save, set `"lsp_format_on_save": true` in Preferences → Package Settings → LSP → Settings. Semantic highlighting and inlay hints are off by default in the LSP package; to turn them on, set `"semantic_highlighting": true` and `"show_inlay_hints": true` there.
 
 ## AI agents
 
