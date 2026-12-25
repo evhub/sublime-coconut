@@ -3,6 +3,7 @@
 "use strict";
 
 const assert = require("assert");
+const childProcess = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const vscode = require("vscode");
@@ -317,7 +318,96 @@ const tests = {
         await vscode.commands.executeCommand("coconut.runSelection");
         assert.strictEqual(await waitFor("the selection's output", () => output("cell_output.txt")), "10");
     },
+
+    async "cells of a notebook"() {
+        const notebook = await openNotebook("analysis.ipynb", { kernelspec: { display_name: "Coconut", language: "coconut", name: "coconut" }, language_info: { name: "coconut" } }, [
+            "%matplotlib inline\ndata Point(x, y)\ndef norm(Point(x, y)) = (x**2 + y**2)**0.5",
+            "# A heading",
+            "%time norm(Point(3, 4))\nlater(1)\nfiles = !ls\nx=1",
+            "norm(",
+            "def later(x) = undefined_name",
+        ]);
+        const cells = notebook.getCells().map((cell) => cell.document);
+        assert.deepStrictEqual(cells.map((document) => document.languageId), ["coconut", "markdown", "coconut", "coconut", "coconut"]);
+        if (!supportsNotebooks()) {
+            // (it isn't given the cells, which it would take for files)
+            await sleep(3000);
+            assert.deepStrictEqual(cells.flatMap((document) => vscode.languages.getDiagnostics(document.uri)), []);
+            assert.deepStrictEqual(await vscode.commands.executeCommand("vscode.executeHoverProvider", cells[0].uri, new vscode.Position(1, 0)), []);
+            return;
+        }
+        const messages = () => cells.map((document) => vscode.languages.getDiagnostics(document.uri).map((d) => d.message.split(" (")[0]));
+        await waitFor("the errors in the cells", () => messages().flat().length === 2);
+        assert.deepStrictEqual(messages(), [[], [], [], ["unclosed open '('"], ["found undefined name 'undefined_name'"]]);
+
+        const start = new vscode.Position(0, 7);
+        const [definition] = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", cells[2].uri, start);
+        assert.strictEqual((definition.uri || definition.targetUri).toString(), cells[0].uri.toString());
+        assert.ok(hoverText(await vscode.commands.executeCommand("vscode.executeHoverProvider", cells[2].uri, start)).includes("norm"));
+        const formatting = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", cells[2].uri, { tabSize: 4, insertSpaces: true });
+
+        // fixing the error
+        const edit = new vscode.WorkspaceEdit();
+        edit.set(cells[2].uri, formatting);
+        edit.insert(cells[3].uri, new vscode.Position(0, 5), "Point(1, 2))");
+        await vscode.workspace.applyEdit(edit);
+        await waitFor("the error to go away", () => messages()[3].length === 0);
+        assert.ok(cells[2].getText().endsWith("files = !ls\nx = 1"), cells[2].getText());
+        const renamed = await vscode.commands.executeCommand("vscode.executeDocumentRenameProvider", cells[0].uri, new vscode.Position(2, 5), "size");
+        assert.deepStrictEqual(renamed.entries().map(([uri]) => uri.toString()), [0, 2, 3].map((i) => cells[i].uri.toString()));
+
+        await vscode.workspace.getConfiguration("notebook").update("formatOnSave.enabled", true, vscode.ConfigurationTarget.Workspace);
+        const messy = new vscode.WorkspaceEdit();
+        messy.insert(cells[2].uri, cells[2].lineAt(cells[2].lineCount - 1).range.end, "+2");
+        await vscode.workspace.applyEdit(messy);
+        await vscode.window.showNotebookDocument(notebook);
+        await vscode.commands.executeCommand("workbench.action.files.save");
+        await waitFor("the notebook to be formatted and saved", () => !notebook.isDirty && cells[2].getText().endsWith("x = 1 + 2"));
+
+        // (all of the notebook is compiled together)
+        await vscode.window.showNotebookDocument(notebook, { selections: [new vscode.NotebookRange(2, 3)] });
+        await vscode.commands.executeCommand("coconut.showCompiledPython");
+        const compiled = await waitFor("the compiled Python", () => vscode.workspace.textDocuments.find((d) => d.uri.scheme === "coconut-compiled" && d.uri.path.endsWith("analysis (compiled).py")));
+        assert.ok(compiled.getText().includes("def later(x)") && !compiled.getText().includes("line in Coconut source"), compiled.getText().slice(-1000));
+    },
+
+    async "selecting the Coconut kernel"() {
+        const notebook = await openNotebook("blank.ipynb", {}, ["1 |> print", "# A heading", "2 |> nowhere"]);
+        const languages = () => notebook.getCells().map((cell) => cell.document.languageId);
+        await vscode.languages.setTextDocumentLanguage(notebook.cellAt(0).document, "python");
+        assert.ok(!languages().includes("coconut"));
+        // (what the Jupyter extension does)
+        const edit = new vscode.WorkspaceEdit();
+        edit.set(notebook.uri, [vscode.NotebookEdit.updateNotebookMetadata({
+            ...notebook.metadata, metadata: { kernelspec: { display_name: "Coconut", language: "coconut", name: "coconut" }, language_info: { name: "coconut" } },
+        })]);
+        await vscode.workspace.applyEdit(edit);
+        await waitFor("the cells to be Coconut ones", () => languages().join() === "coconut,markdown,coconut");
+        if (supportsNotebooks()) {
+            await waitFor("the warning in the last one", () => vscode.languages.getDiagnostics(notebook.cellAt(2).document.uri).length === 1);
+        }
+    },
 };
+
+// whether the language server that's being tested has notebook support, which versions of 'coconut --lsp' from before 3.4.0.post0.dev55 don't
+function supportsNotebooks() {
+    return (process.env.COCONUT_TEST_SERVER || "bundled") === "bundled"
+        || childProcess.spawnSync(process.env.COCONUT_TEST_PYTHON || "python3", ["-c", "import coconut.lsp.notebook"]).status === 0;
+}
+
+// open a new notebook with the given metadata and cells (where ones that start with "# " are Markdown)
+async function openNotebook(name, metadata, sources) {
+    const file = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, name);
+    fs.writeFileSync(file, JSON.stringify({
+        cells: sources.map((source) => (source.startsWith("# ")
+            ? { cell_type: "markdown", metadata: {}, source }
+            : { cell_type: "code", execution_count: null, metadata: {}, outputs: [], source })),
+        metadata, nbformat: 4, nbformat_minor: 4,
+    }));
+    const notebook = await vscode.workspace.openNotebookDocument(vscode.Uri.file(file));
+    await vscode.window.showNotebookDocument(notebook);
+    return notebook;
+}
 
 async function run() {
     const folder = vscode.workspace.workspaceFolders[0].uri.fsPath;

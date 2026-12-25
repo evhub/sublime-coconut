@@ -38,7 +38,8 @@
     ],
     "main": "./extension.js",
     "activationEvents": [
-        "onLanguage:coconut"
+        "onLanguage:coconut",
+        "onNotebook:jupyter-notebook"
     ],
     "capabilities": {
         "untrustedWorkspaces": {
@@ -58,7 +59,7 @@
         "vendor": "python3 scripts/vendor.py",
         "vscode:prepublish": "python3 scripts/vendor.py",
         "test": "cd server && python3 -m pytest tests",
-        "test:unit": "node --test test/unit/cells.test.js test/unit/goto.test.js test/unit/installation.test.js test/unit/interpreters.test.js test/unit/project.test.js test/unit/runTest.test.js",
+        "test:unit": "node --test test/unit/cells.test.js test/unit/goto.test.js test/unit/installation.test.js test/unit/interpreters.test.js test/unit/notebooks.test.js test/unit/project.test.js test/unit/runTest.test.js",
         "package": "vsce package",
         "test:vscode": "node test/runTest.js"
     },
@@ -308,7 +309,7 @@
                 },
                 {
                     "command": "coconut.runFile",
-                    "when": "editorLangId == coconut && resourceScheme == file",
+                    "when": "editorLangId == coconut && resourceScheme == file && activeEditor != workbench.editor.notebook",
                     "group": "navigation"
                 }
             ],
@@ -320,12 +321,12 @@
                 },
                 {
                     "command": "coconut.runFile",
-                    "when": "editorLangId == coconut && resourceScheme == file",
+                    "when": "editorLangId == coconut && resourceScheme == file && activeEditor != workbench.editor.notebook",
                     "group": "coconut"
                 },
                 {
                     "command": "coconut.runSelection",
-                    "when": "editorLangId == coconut",
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook",
                     "group": "coconut"
                 }
             ],
@@ -336,31 +337,31 @@
                 },
                 {
                     "command": "coconut.runFile",
-                    "when": "editorLangId == coconut"
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook"
                 },
                 {
                     "command": "coconut.compileFile",
-                    "when": "editorLangId == coconut"
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook"
                 },
                 {
                     "command": "coconut.runCell",
-                    "when": "editorLangId == coconut"
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook"
                 },
                 {
                     "command": "coconut.runCellAndAdvance",
-                    "when": "editorLangId == coconut"
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook"
                 },
                 {
                     "command": "coconut.runCellsAbove",
-                    "when": "editorLangId == coconut"
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook"
                 },
                 {
                     "command": "coconut.runCellsBelow",
-                    "when": "editorLangId == coconut"
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook"
                 },
                 {
                     "command": "coconut.runSelection",
-                    "when": "editorLangId == coconut"
+                    "when": "editorLangId == coconut && activeEditor != workbench.editor.notebook"
                 }
             ]
         },
@@ -375,22 +376,22 @@
                 "command": "coconut.runCell",
                 "key": "ctrl+enter",
                 "mac": "cmd+enter",
-                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells"
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells && !notebookEditorFocused"
             },
             {
                 "command": "coconut.runCell",
                 "key": "ctrl+enter",
-                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells && isMac"
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells && isMac && !notebookEditorFocused"
             },
             {
                 "command": "coconut.runCellAndAdvance",
                 "key": "shift+enter",
-                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells && !editorHasSelection"
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && coconut.hasCells && !editorHasSelection && !notebookEditorFocused"
             },
             {
                 "command": "coconut.runSelection",
                 "key": "shift+enter",
-                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && (editorHasSelection || !coconut.hasCells)"
+                "when": "editorTextFocus && editorLangId == coconut && !findInputFocussed && !replaceInputFocussed && (editorHasSelection || !coconut.hasCells) && !notebookEditorFocused"
             }
         ],
         "problemMatchers": [

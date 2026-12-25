@@ -14,6 +14,7 @@
   - semantic highlighting (names are colored by what they are) and inlay hints with the types of names that patterns and annotated functions give;
   - quick fixes to make the changes that the compiler suggests (also all at once, or on save), import undefined names, remove unused imports, or suppress a warning with `# NOQA`, and an action that adds the cases that a `match` or `case def` is missing;
   - formatting with Coconut's formatter (`coconut --format`), with versions of Coconut that have one.
+- **Jupyter notebooks** (VS Code): all of the above also works in the Coconut cells of notebooks, and across them (see [below](#jupyter-notebooks)).
 - **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and run cells, selections, and statements in the Coconut interpreter.
 
 | Hover docs for Coconut built-ins, live errors and lint | Completions, even while the line doesn't compile |
@@ -94,6 +95,20 @@ Each cell's marker line has Run Cell and Run Above (or Run Below) links, `Ctrl+E
 
 Code runs in a Coconut interpreter in the terminal, using the same interpreter as the language server, the `coconut.target` and `coconut.strict` settings, and the directory of the first file run as its working directory. The interpreter keeps its state between runs, so later cells can use what earlier ones defined; to start over, close its terminal (or enter `exit()`).
 
+### Jupyter notebooks
+
+Installing Coconut also installs a Coconut kernel for Jupyter. To use it, install the [Jupyter extension](https://marketplace.visualstudio.com/items?itemName=ms-toolsai.jupyter), open or create a notebook, and choose the Coconut kernel with Select Kernel at the top right. The notebook's cells then become Coconut cells, and are run with that kernel (including with `Ctrl+Enter` and `Shift+Enter`).
+
+The Coconut cells of a notebook are analyzed together, in the order that they're in in the notebook:
+
+- Errors, completions, hover information, go to definition, find references, rename, quick fixes, and so on work in cells as they do in files, and across cells. An error in one cell doesn't take anything away from the others.
+- `%magics`, `!commands`, and `obj?` aren't errors, and neither is what's only normal in notebooks, such as `await` outside of a function, imports that aren't used yet, or using a name that a later cell defines.
+- `Coconut: Show Compiled Python` shows the compiled Python for the whole notebook.
+- To format a notebook whenever you save it, turn on `notebook.formatOnSave.enabled`.
+- In a notebook that uses a Python kernel, `%%coconut` cells (after `%load_ext coconut`) get all of this too once you set their language to Coconut, at the bottom right of the cell.
+
+This needs either the bundled language server, which is the default with Coconut 3.4.0 and older, or a version of Coconut whose own one supports notebooks (see [below](#which-language-server-runs)).
+
 ## Sublime Text
 
 Install the [Coconut package](https://packagecontrol.io/packages/Coconut) for syntax highlighting and build systems ("Run file", "Check file for errors", ...). For the language server, also install the [LSP package](https://packagecontrol.io/packages/LSP) and Coconut, plus optionally jedi and pyflakes for code intelligence and linting:
@@ -162,7 +177,7 @@ python3 server/coconut_language_server.py docs "|>"
 
 ### Other editors
 
-Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the language server: run `python3 /path/to/sublime-coconut/server/coconut_language_server.py` (LSP over stdio) for files with the `coconut` language ID. Initialization options (also accepted through `workspace/didChangeConfiguration`): `target`, `strict`, `lint`, `pyright` (`true`, `false`, or `"auto"`), `mypy`, `compileTimeout`, `python`, and `showsStatus` (`true` if the editor shows by itself that Coconut isn't installed or can't be loaded, going by the server's `coconut/status` notifications). `target` and `strict` can also be set by the project's `[tool.coconut]` configuration. The server analyzes code using the packages in your project's environment even if Coconut is installed somewhere else (e.g. as a tool, with `uv tool install coconut` or `pipx`): the one that `python` names (an interpreter or environment directory, relative to the workspace folder), or else the activated virtual environment (`VIRTUAL_ENV`), or else the nearest `.venv` or `venv` in the file's directory or one of its parents. It finds the packages from the directories they're in, without running anything there, except that mypy runs the environment's interpreter. The server also answers `coconut/compiled` (`{textDocument: {uri}}` → the compiled Python) and `coconut/info` requests.
+Any editor with LSP support (Neovim, Helix, Emacs, Zed, ...) can use the language server: run `python3 /path/to/sublime-coconut/server/coconut_language_server.py` (LSP over stdio) for files with the `coconut` language ID. Initialization options (also accepted through `workspace/didChangeConfiguration`): `target`, `strict`, `lint`, `pyright` (`true`, `false`, or `"auto"`), `mypy`, `compileTimeout`, `python`, and `showsStatus` (`true` if the editor shows by itself that Coconut isn't installed or can't be loaded, going by the server's `coconut/status` notifications). `target` and `strict` can also be set by the project's `[tool.coconut]` configuration. The server analyzes code using the packages in your project's environment even if Coconut is installed somewhere else (e.g. as a tool, with `uv tool install coconut` or `pipx`): the one that `python` names (an interpreter or environment directory, relative to the workspace folder), or else the activated virtual environment (`VIRTUAL_ENV`), or else the nearest `.venv` or `venv` in the file's directory or one of its parents. It finds the packages from the directories they're in, without running anything there, except that mypy runs the environment's interpreter. Editors that send notebooks to language servers (LSP 3.17) get all of this in their Coconut cells too. The server also answers `coconut/compiled` (`{textDocument: {uri}}` → the compiled Python, which is all of the notebook's for a cell of one) and `coconut/info` requests.
 
 ## Which language server runs
 

@@ -18,7 +18,8 @@ const REQUESTS = [
 ];
 
 // Register providers for selector that, only while getStarting() returns a promise, wait for it and then send the request
-// through the client that getClient() returns (null if the server couldn't be started). Returns their disposables.
+// through the client that getClient(document) returns (null if the server couldn't be started or isn't for that document). Returns
+// their disposables.
 function registerWhileStarting(languages, selector, getStarting, getClient) {
     return REQUESTS.map(([register, provide, request, convert]) => languages[register](selector, {
         async [provide](document, position, ...rest) {
@@ -29,7 +30,7 @@ function registerWhileStarting(languages, selector, getStarting, getClient) {
             while (getStarting() !== null) {
                 await getStarting();
             }
-            const client = getClient();
+            const client = getClient(document);
             if (client === null || token.isCancellationRequested) {
                 return undefined;
             }
