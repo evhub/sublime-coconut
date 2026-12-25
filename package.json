@@ -2,7 +2,7 @@
     "name": "coconut",
     "displayName": "Coconut (Official)",
     "description": "Coconut, the functional language that compiles to Python: errors as you type, go to definition, completions, hover docs, type checking, formatting, running code and cells, and syntax highlighting.",
-    "version": "2.12.0",
+    "version": "2.12.1",
     "publisher": "evhub",
     "author": {
         "name": "evhub"
@@ -59,7 +59,7 @@
         "vendor": "python3 scripts/vendor.py",
         "vscode:prepublish": "python3 scripts/vendor.py",
         "test": "cd server && python3 -m pytest tests",
-        "test:unit": "node --test test/unit/cells.test.js test/unit/goto.test.js test/unit/installation.test.js test/unit/interpreters.test.js test/unit/notebooks.test.js test/unit/project.test.js test/unit/runTest.test.js",
+        "test:unit": "node --test test/unit/cells.test.js test/unit/goto.test.js test/unit/grammar.test.js test/unit/installation.test.js test/unit/interpreters.test.js test/unit/notebooks.test.js test/unit/project.test.js test/unit/runTest.test.js",
         "package": "vsce package",
         "test:vscode": "node test/runTest.js"
     },
@@ -420,6 +420,8 @@
         "vscode-languageclient": "^9.0.1"
     },
     "devDependencies": {
-        "@vscode/test-electron": "^2.4.1"
+        "@vscode/test-electron": "^2.4.1",
+        "vscode-oniguruma": "^2.0.1",
+        "vscode-textmate": "^9.4.1"
     }
 }

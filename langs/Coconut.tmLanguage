@@ -50,161 +50,89 @@
 			<string>#comment</string>
 		</dict>
 		<dict>
-			<key>match</key>
-			<string>\b0b[01_]+</string>
-			<key>name</key>
-			<string>constant.numeric.integer.binary.coconut</string>
+			<key>include</key>
+			<string>#numbers</string>
 		</dict>
 		<dict>
+			<key>captures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.control.flow_block_delimiters.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.custom.coconut</string>
+				</dict>
+			</dict>
 			<key>match</key>
-			<string>\b0x[\h_]+</string>
-			<key>name</key>
-			<string>constant.numeric.integer.hexadecimal.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b0o[0-7_]+</string>
-			<key>name</key>
-			<string>constant.numeric.integer.octal.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>(?&lt;!\.)(?&lt;=\W|^)\.\d[\d_]*([eE][+-]?\d[\d_]*)?[iIjJ]?(?!\.)</string>
-			<key>name</key>
-			<string>constant.numeric.float_and_complex.decimal.floatnumber.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\d[\d_]*\.([\d_]*([eE][+-]?\d[\d_]*)?)?[iIjJ]?(?=\W)(?!\.)</string>
-			<key>name</key>
-			<string>constant.numeric.float_and_complex.decimal.pointfloat.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>(?&lt;![\.\d_])\d[\d_]*[eE][+-]?\d[\d_]*[iIjJ]?</string>
-			<key>name</key>
-			<string>constant.numeric.float_and_complex.decimal.exponent.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b(?&lt;!\.)([1-9][\d_]*|0)[iIjJ]?</string>
-			<key>name</key>
-			<string>constant.numeric.integer_and_complex.decimal.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b(global|nonlocal)\b</string>
-			<key>name</key>
-			<string>storage.modifier.declaration.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b(async|await)\b</string>
-			<key>name</key>
-			<string>storage.modifier.coroutine.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b(lazy|import|from)\b</string>
-			<key>name</key>
-			<string>keyword.control.import_and_import_from.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b(elif|else|except|finally|for|if|try|while|with|break|continue|pass|raise|return|(?:yield|(?&lt;!\\|\.)(?:match|case)(?!\s+data\b))(?!\s+(?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*def\b)|(?&lt;!\\|\.)(?:cases|where|then|operator))\b</string>
-			<key>name</key>
-			<string>keyword.control.flow_block_delimiters.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b(and|in|is|not|or|(?&lt;!\\|\.)matches)\b</string>
-			<key>name</key>
-			<string>keyword.operator.bool.logical.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b(as|assert|del|final|\?)\b</string>
-			<key>name</key>
-			<string>keyword.other.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>&lt;=|&gt;=|==|&lt;(?!\*|\||:|\?)|&gt;|!=|≠|≤|≥|¬=|⊆|⊇|⊊|⊋</string>
-			<key>name</key>
-			<string>keyword.operator.comparison.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>(\+|-|\*|\*\*|/|//|%|&lt;&lt;|&gt;&gt;|\^|~|@|::|\$|\|\??\*?\*?&gt;|&lt;\*?\*?\??\||&lt;?\*?\*?\??\.\.\??\*?\*?&gt;?|\?\??|\|→|⇒|\??\*?\*?↦|↤\*?\*?|&lt;?\*?∘\*?&gt;?|↑|÷|−|⁻|∧|∩|∨|∪|⊻|…|«|»|×|\||&amp;|:)=</string>
-			<key>name</key>
-			<string>keyword.operator.assignment.augmented.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\+|-|\*|\*\*|/|//|%|&lt;&lt;|&gt;&gt;|\^|~|@|::|\$|\|\??\*?\*?&gt;|&lt;\*?\*?\??\||`|&amp;:|&lt;?\*?\*?\??\.\.(?!\.)\??\*?\*?&gt;?|\?\??|\|→|⇒|\??\*?\*?↦|↤\*?\*?|&lt;?\*?∘\*?&gt;?|↑|÷|−|⁻|∧|∩|∨|∪|⊻|…|«|»|×|\||&amp;|-&gt;|=&gt;</string>
-			<key>name</key>
-			<string>keyword.operator.arithmetic.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>:?=|-&gt;|&lt;:</string>
-			<key>name</key>
-			<string>keyword.operator.value_and_annotation_assignment.coconut</string>
+			<string>(?:^\s*:?|(?&lt;=[,(])\s*:?|(?&lt;=\Wimport\s|\Wimport\s:))(operator)[ \t]+(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b|(?:[=!&lt;&gt;]=|[-+]?=)(?:\s|$))([^\s,;:#()\[\]{}\'"`]+)(?=\s*(?:[,;)#]|$))</string>
 		</dict>
 		<dict>
 			<key>begin</key>
-			<string>^\s*(?:((?:(?:case|match)\s+)?(?:class|(?&lt;!\\)data))|:?(union)(?=\s+(?!(?:and|as|async|else|for|from|if|in|is|matches|not|or)\b)[a-zA-Z_]))\s+(?:(final)\s+)?(?=[a-zA-Z_]\w*(\s*[(\[])?)</string>
+			<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?=(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\\?[^\W\d]\w*)?\s*(?!=(?!=)|:(?!:)|-&gt;|→|⇒)(?:[^\s\w()\[\]{},;#.\'"\\]|\.(?![\w\s.])))</string>
 			<key>beginCaptures</key>
 			<dict>
 				<key>1</key>
 				<dict>
 					<key>name</key>
-					<string>storage.type.class.coconut</string>
+					<string>storage.modifier.coroutine.coconut</string>
 				</dict>
 				<key>2</key>
 				<dict>
 					<key>name</key>
-					<string>storage.type.class.coconut</string>
-				</dict>
-				<key>3</key>
-				<dict>
-					<key>name</key>
-					<string>keyword.other.coconut</string>
+					<string>storage.type.function.coconut</string>
 				</dict>
 			</dict>
 			<key>end</key>
-			<string>\)?([ \t\r\f\v]+\w+)?[ \t\r\f\v]*(?::|=|(?=#|\n))</string>
-			<key>endCaptures</key>
-			<dict>
-				<key>1</key>
-				<dict>
-					<key>name</key>
-					<string>entity.other.inherited-class.coconut</string>
-				</dict>
-			</dict>
+			<string>(?=:(?!:)|=(?![=&gt;])|-&gt;|→|\bif\b|$)</string>
 			<key>name</key>
-			<string>meta.class.coconut</string>
+			<string>meta.function.infix.coconut</string>
 			<key>patterns</key>
 			<array>
 				<dict>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.arithmetic.coconut</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.function.coconut</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.arithmetic.coconut</string>
+						</dict>
+					</dict>
+					<key>match</key>
+					<string>(`)\s*(?:final\s+)?(?:[^\W\d]\w*\s*\.\s*)*\\?([^\W\d]\w*)\s*(`)</string>
+				</dict>
+				<dict>
 					<key>include</key>
-					<string>#type_keyword</string>
+					<string>#function_arguments</string>
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\bfrom\b</string>
+					<string>[^\W\d]\w*</string>
 					<key>name</key>
-					<string>storage.type.class.coconut</string>
+					<string>variable.parameter.function.coconut</string>
 				</dict>
 				<dict>
 					<key>include</key>
-					<string>#class_entity_name</string>
+					<string>#operators</string>
 				</dict>
 			</array>
 		</dict>
 		<dict>
 			<key>begin</key>
-			<string>^\s*((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?:(final)\s+)?(?=[a-zA-Z_][\w.]*\s*(?:\(|:|\[))|^\s*(case)\s*(?=\()|^\s*(type)\s*(?=\((?![^()]*;))</string>
+			<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s+(?:(final)\s+(?=\\?[^\W\d]\w*))?(?:\(\s*([^\s\w()\[\]{},;#\'"\\]+)\s*\)(?=\s*[\[(])|\\?(?:[^\W\d]\w*\s*\.\s*)*\\?(?:(__(?:abs|add|and|await|bool|bytes|call|ceil|complex|contains|copy|deepcopy|del|delattr|delete|delitem|dir|div|divmod|a?enter|eq|a?exit|float|floor|floordiv|format|ge|get|getattr|getattribute|getinitargs|getitem|getnewargs|getstate|gt|hash|hex|iadd|iand|idiv|ifloordiv|ilshift|imul|index|init|instancecheck|int|invert|ior|ipow|irshift|isub|a?iter|itruediv|ixor|le|len|lshift|lt|metaclass|missing|mod|mul|ne|neg|new|a?next|oct|or|pos|pow|prepare|radd|rand|rdiv|rdivmod|reduce|reduce_ex|repr|reversed|rfloordiv|rlshift|rmod|rmul|ror|round|rpow|rrshift|rshift|rsub|rtruediv|rxor|set|setattr|setitem|setstate|sizeof|str|sub|subclasscheck|subclasshook|truediv|trunc|unicode|weakref|xor|matmul|fmap|set_name|iter_getitem)__\b)\b|((?:and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|_coconut\w*)\b)|([^\W\d]\w*)(?!\w|\s*(?:-&gt;|→|=&gt;|⇒))))</string>
 			<key>beginCaptures</key>
 			<dict>
 				<key>1</key>
@@ -225,39 +153,357 @@
 				<key>4</key>
 				<dict>
 					<key>name</key>
-					<string>storage.type.function.coconut</string>
+					<string>entity.name.function.coconut keyword.operator.custom.coconut</string>
 				</dict>
 				<key>5</key>
 				<dict>
 					<key>name</key>
-					<string>storage.modifier.coroutine.coconut</string>
+					<string>entity.name.function.coconut support.function.magic.coconut</string>
+				</dict>
+				<key>6</key>
+				<dict>
+					<key>name</key>
+					<string>invalid.illegal_names.name.coconut</string>
+				</dict>
+				<key>7</key>
+				<dict>
+					<key>name</key>
+					<string>entity.name.function.coconut</string>
 				</dict>
 			</dict>
 			<key>end</key>
-			<string>\s*(:|=)</string>
-			<key>endCaptures</key>
-			<dict/>
+			<string>(?&lt;=\))(?!\s*[(\[])|(?=[^\s(\[])|$</string>
 			<key>name</key>
 			<string>meta.function.coconut</string>
 			<key>patterns</key>
 			<array>
 				<dict>
 					<key>include</key>
-					<string>#function_entity_name</string>
+					<string>#type_parameters</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#function_arguments</string>
+				</dict>
+			</array>
+		</dict>
+		<dict>
+			<key>begin</key>
+			<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)((?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*)(def)\s*(?=\()</string>
+			<key>beginCaptures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.modifier.coroutine.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.function.coconut</string>
+				</dict>
+			</dict>
+			<key>end</key>
+			<string>(?&lt;=\))</string>
+			<key>name</key>
+			<string>meta.function.inline.coconut</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#function_arguments</string>
+				</dict>
+			</array>
+		</dict>
+		<dict>
+			<key>begin</key>
+			<string>^\s*:?(?:(case)|(type)(?=\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?:\)\s*(?:-&gt;|→)|$)))\s*(?=\((?!\s*;))</string>
+			<key>beginCaptures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.function.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>storage.modifier.coroutine.coconut</string>
+				</dict>
+			</dict>
+			<key>end</key>
+			<string>(?&lt;=\))</string>
+			<key>name</key>
+			<string>meta.function.inline.coconut</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#function_arguments</string>
+				</dict>
+			</array>
+		</dict>
+		<dict>
+			<key>begin</key>
+			<string>\s*(?=\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*(?:=&gt;|⇒))</string>
+			<key>end</key>
+			<string>(?&lt;=\))</string>
+			<key>name</key>
+			<string>meta.function.inline.coconut</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#function_arguments</string>
+				</dict>
+			</array>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(?=\w+\s*(?:=&gt;|⇒|-&gt;|→))\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)(?:(?=\w+\s*(?:=&gt;|⇒))(?&lt;!-&gt;\s|→\s)(?!(?:and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|_coconut\w*)\b)|(?&lt;=\Wdef\s|^def\s))[^\W\d]\w*</string>
+			<key>name</key>
+			<string>variable.parameter.function.coconut</string>
+		</dict>
+		<dict>
+			<key>begin</key>
+			<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)((?:(?:case|match)\s+)?class)\s+(?:(final)\s+(?=\\?[^\W\d]\w*))?\\?(?:[^\W\d]\w*\s*\.\s*)*\\?(?:((?:and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|_coconut\w*)\b)|([^\W\d]\w*))</string>
+			<key>beginCaptures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.other.coconut</string>
+				</dict>
+				<key>3</key>
+				<dict>
+					<key>name</key>
+					<string>invalid.illegal_names.name.coconut</string>
+				</dict>
+				<key>4</key>
+				<dict>
+					<key>name</key>
+					<string>entity.name.type.class.coconut</string>
+				</dict>
+			</dict>
+			<key>end</key>
+			<string>(?&lt;=\))|(?=[^\s(\[])|$</string>
+			<key>name</key>
+			<string>meta.class.coconut</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#type_parameters</string>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>\(</string>
+					<key>end</key>
+					<string>\)</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#base_classes</string>
+						</dict>
+					</array>
+				</dict>
+			</array>
+		</dict>
+		<dict>
+			<key>begin</key>
+			<string>(?:\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)((?:(?:case|match)\s+)?data(?=\s+(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b|where\b)\\?[^\W\d]))|^\s*:?(union)(?=\s+(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[^\W\d]))\s+(?:(final)\s+(?=\\?[^\W\d]\w*))?\\?(?:[^\W\d]\w*\s*\.\s*)*\\?(?:((?:and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|_coconut\w*)\b)|([^\W\d]\w*))</string>
+			<key>beginCaptures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+				<key>3</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.other.coconut</string>
+				</dict>
+				<key>4</key>
+				<dict>
+					<key>name</key>
+					<string>invalid.illegal_names.name.coconut</string>
+				</dict>
+				<key>5</key>
+				<dict>
+					<key>name</key>
+					<string>entity.name.type.class.coconut</string>
+				</dict>
+			</dict>
+			<key>end</key>
+			<string>(?=[^\s(\[])(?!from\b)|$</string>
+			<key>name</key>
+			<string>meta.class.coconut</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#type_parameters</string>
 				</dict>
 				<dict>
 					<key>include</key>
 					<string>#function_arguments</string>
 				</dict>
 				<dict>
-					<key>include</key>
-					<string>#function_annotation</string>
+					<key>begin</key>
+					<string>\bfrom\b</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>storage.type.class.coconut</string>
+						</dict>
+					</dict>
+					<key>end</key>
+					<string>(?=\s*(?::|=|;|#|$))</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#base_classes</string>
+						</dict>
+					</array>
 				</dict>
 			</array>
 		</dict>
 		<dict>
 			<key>begin</key>
-			<string>\b(lambda)\b</string>
+			<string>^\s*:?(type)\s+([^\W\d]\w*)(?=\s*(?:\[.*)?=)</string>
+			<key>beginCaptures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>entity.name.type.coconut</string>
+				</dict>
+			</dict>
+			<key>end</key>
+			<string>(?=[^\s\[])|$</string>
+			<key>name</key>
+			<string>meta.type.coconut</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#type_parameters</string>
+				</dict>
+			</array>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(global|nonlocal)\b</string>
+			<key>name</key>
+			<string>storage.modifier.declaration.coconut</string>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(async|await)\b</string>
+			<key>name</key>
+			<string>storage.modifier.coroutine.coconut</string>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(import|from)\b|\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)lazy(?=\s+(?:import|from)\b)</string>
+			<key>name</key>
+			<string>keyword.control.import_and_import_from.coconut</string>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)match(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\])))|(?&lt;=[=(,:&gt;]\s|\Wreturn\s|\Wyield\s)match(?=\s+[(\[].*:\s*(?:#.*)?$)|(?&lt;=[\w)\]}"\'`?.]\s)(?:then(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])|match(?=\s+(?:async\s+)?for\b)|(?&lt;!\W(?:if|in|is|or)\s)(?&lt;!\W(?:and|for|not)\s)(?&lt;!\W(?:elif|with)\s)(?&lt;!\W(?:while|match)\s)(?&lt;!\Wlambda\s)(?&lt;!^if\s|^elif\s|^while\s|^with\s|^match\s)where(?=\s*:))|\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)(?&lt;!\W(?:if|in|is|or)\s)(?&lt;!\W(?:and|for|not)\s)(?&lt;!\W(?:elif|with)\s)(?&lt;!\W(?:while|match)\s)(?&lt;!\Wlambda\s)(?&lt;!^if\s|^elif\s|^while\s|^with\s|^match\s)where(?=\s*:\s*(?:#.*)?$)</string>
+			<key>name</key>
+			<string>keyword.control.flow_block_delimiters.coconut</string>
+		</dict>
+		<dict>
+			<key>captures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.control.flow_block_delimiters.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.control.flow_block_delimiters.coconut</string>
+				</dict>
+				<key>3</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.control.flow_block_delimiters.coconut</string>
+				</dict>
+				<key>4</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.control.flow_block_delimiters.coconut</string>
+				</dict>
+				<key>5</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.control.flow_block_delimiters.coconut</string>
+				</dict>
+			</dict>
+			<key>match</key>
+			<string>^\s*:?(?:((?&lt;=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?for\s+(?!match\b))|(match)(?=\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?:$|\)(?:\s*=(?!=)|\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)))|\s+\[(?:.*\]\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)|[^\]]*$))|(case|then)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])|(cases)(?=(?:\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]).*:\s*(?:#.*)?$))</string>
+		</dict>
+		<dict>
+			<key>captures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
+				</dict>
+			</dict>
+			<key>match</key>
+			<string>(?:(?&lt;=[\w)\]}"\'`?.]\s)|^\s*|(?&lt;=\())(matches)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])</string>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(elif|else|except|finally|for|if|try|while|with|break|continue|pass|raise|return|yield)\b</string>
+			<key>name</key>
+			<string>keyword.control.flow_block_delimiters.coconut</string>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(and|in|is|not|or)\b</string>
+			<key>name</key>
+			<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
+		</dict>
+		<dict>
+			<key>match</key>
+			<string>\b(as|assert|del)\b|\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)final(?=\s+(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)\\?[^\W\d])</string>
+			<key>name</key>
+			<string>keyword.other.coconut</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#operators</string>
+		</dict>
+		<dict>
+			<key>begin</key>
+			<string>\b(lambda|λ)\b</string>
 			<key>beginCaptures</key>
 			<dict>
 				<key>1</key>
@@ -281,7 +527,7 @@
 					<array>
 						<dict>
 							<key>begin</key>
-							<string>\b([a-zA-Z_]\w*)\s*(=)</string>
+							<string>\b([^\W\d]\w*)\s*(=)</string>
 							<key>beginCaptures</key>
 							<dict>
 								<key>1</key>
@@ -307,55 +553,33 @@
 						</dict>
 						<dict>
 							<key>match</key>
-							<string>\b[a-zA-Z_]\w*</string>
+							<string>[^\W\d]\w*</string>
 							<key>name</key>
 							<string>variable.parameter.function.coconut</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#operators</string>
 						</dict>
 					</array>
 				</dict>
 			</array>
 		</dict>
 		<dict>
-			<key>match</key>
-			<string>@</string>
-			<key>name</key>
-			<string>keyword.operator.arithmetic.coconut</string>
+			<key>include</key>
+			<string>#constants</string>
 		</dict>
 		<dict>
 			<key>match</key>
-			<string>\b(None|True|False|Ellipsis|NotImplemented|TYPE_CHECKING)\b</string>
-			<key>name</key>
-			<string>constant.language.word_like.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>(?&lt;=\W|^)\.\.\.(?=\W|$)</string>
-			<key>name</key>
-			<string>constant.language.symbol_like.coconut</string>
-		</dict>
-		<dict>
-			<key>match</key>
-			<string>\b((async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(def|lambda|λ)(?!\w)</string>
+			<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)(?:(?:async|match|addpattern|yield|copyclosure|recursive|case)\s+)*(?:def|lambda|λ)(?!\w)</string>
 			<key>name</key>
 			<string>storage.type.function.coconut</string>
 		</dict>
 		<dict>
 			<key>match</key>
-			<string>\b(class|(?&lt;!\\)data)\b</string>
+			<string>\b(class)\b</string>
 			<key>name</key>
 			<string>storage.type.class.coconut</string>
-		</dict>
-		<dict>
-			<key>captures</key>
-			<dict>
-				<key>1</key>
-				<dict>
-					<key>name</key>
-					<string>storage.type.class.coconut</string>
-				</dict>
-			</dict>
-			<key>match</key>
-			<string>^\s*:?(union)(?=\s+(?!(?:and|as|async|else|for|from|if|in|is|matches|not|or)\b)[a-zA-Z_])</string>
 		</dict>
 		<dict>
 			<key>include</key>
@@ -430,7 +654,7 @@
 					<key>begin</key>
 					<string>(?&lt;=\{|,|^)\s*(?![,}])</string>
 					<key>end</key>
-					<string>\s*(?:(?=\})|:)</string>
+					<string>\s*(?:(?=\})|:(?![:=]))</string>
 					<key>patterns</key>
 					<array>
 						<dict>
@@ -456,7 +680,7 @@
 		</dict>
 		<dict>
 			<key>begin</key>
-			<string>(?&lt;=,|;|=|\+|-|\*|/|\||:|&lt;|&gt;|~|%|\^|\\|@|`|\\)\s*\(</string>
+			<string>(?&lt;=\[|\{|,|;|=|\+|-|\*|/|\||:|&lt;|&gt;|~|%|\^|\\|@|`|\\)\s*\(</string>
 			<key>end</key>
 			<string>\)</string>
 			<key>name</key>
@@ -503,10 +727,42 @@
 	</array>
 	<key>repository</key>
 	<dict>
+		<key>base_classes</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#keyword_arguments</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#constants</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#builtin_types</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#builtin_exceptions</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>[^\W\d]\w*(?=\s*(?:[,:;)\[#]|$))</string>
+					<key>name</key>
+					<string>entity.other.inherited-class.coconut</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>$self</string>
+				</dict>
+			</array>
+		</dict>
 		<key>builtin_exceptions</key>
 		<dict>
 			<key>match</key>
-			<string>\b((Arithmetic|Buffer|Lookup|Assertion|Attribute|EOF|FloatingPoint|Import|Index|Key|Memory|Name|NotImplemented|OS|Overflow|Reference|Runtime|Syntax|Indentation|Tab|System|Type|UnboundLocal|Unicode(Encode|Decode|Translate)?|Value|ZeroDivision|Environment|IO|VMS|Windows|BlockingIO|ChildProcess|BrokenPipe|Connection(Aborted|Refused|Reset)?|FileExists|FileNotFound|Interrupted|(Is|Not)ADirectory|Permission|ProcessLookup|Timeout|Recursion|ModuleNotFound|ImportCycle|PythonFinalization|_IncompleteInput)Error|(User|Deprecation|PendingDeprecation|Syntax|Runtime|Future|Import|Bytes|Resource|Unicode|Encoding)Warning|(Base)?Exception(Group)?|(Generator|System)Exit|KeyboardInterrupt|Stop(Async)?Iteration|(Coconut)?Warning|MatchError)\b</string>
+			<string>(?&lt;!(?&lt;!\.)\.)\b((Arithmetic|Buffer|Lookup|Assertion|Attribute|EOF|FloatingPoint|Import|Index|Key|Memory|Name|NotImplemented|OS|Overflow|Reference|Runtime|Syntax|Indentation|Tab|System|Type|UnboundLocal|Unicode(Encode|Decode|Translate)?|Value|ZeroDivision|Environment|IO|VMS|Windows|BlockingIO|ChildProcess|BrokenPipe|Connection(Aborted|Refused|Reset)?|FileExists|FileNotFound|Interrupted|(Is|Not)ADirectory|Permission|ProcessLookup|Timeout|Recursion|ModuleNotFound|ImportCycle|PythonFinalization|_IncompleteInput)Error|(User|Deprecation|PendingDeprecation|Syntax|Runtime|Future|Import|Bytes|Resource|Unicode|Encoding)Warning|(Base)?Exception(Group)?|(Generator|System)Exit|KeyboardInterrupt|Stop(Async)?Iteration|(Coconut)?Warning|MatchError)\b</string>
 			<key>name</key>
 			<string>support.type.exception.coconut</string>
 		</dict>
@@ -523,73 +779,6 @@
 			<string>(?&lt;!(?&lt;!\.)\.)\b(bool|bytearray|(py_)?bytes|classmethod|complex|(py_)?dict|(py_)?range|tuple|(py_)?open|(py_)?enumerate|float|frozenset|(py_)?int|list|memoryview|(py_)?object|property|(py_)?reversed|set|slice|staticmethod|(py_)?str|(py_)?super|type|(py_)?map|(py_)?zip|(process|thread|async)_map|count|starmap|zip_longest|multi_enumerate|cartesian_product|reiterable|scan|iterate|unfold|groupsof|Expected|flip|const|lift(_apart)?|flatten|(py_)?filter|multiset|frozendict|sentinel|cycle|windowsof|and_then(_await)?|TYPE_CHECKING)\b</string>
 			<key>name</key>
 			<string>support.type.coconut</string>
-		</dict>
-		<key>class_entity_name</key>
-		<dict>
-			<key>begin</key>
-			<string>(?=[a-zA-Z_]\w*)</string>
-			<key>contentName</key>
-			<string>entity.name.type.class.coconut</string>
-			<key>end</key>
-			<string>(?!\w)[ \t\r\f\v]*(\bfrom\b)?</string>
-			<key>endCaptures</key>
-			<dict>
-				<key>1</key>
-				<dict>
-					<key>name</key>
-					<string>storage.type.class.coconut</string>
-				</dict>
-			</dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>include</key>
-					<string>#entity_name_class</string>
-				</dict>
-			</array>
-		</dict>
-		<key>class_inheritance</key>
-		<dict>
-			<key>begin</key>
-			<string>\(</string>
-			<key>contentName</key>
-			<string>meta.class.inheritance.coconut</string>
-			<key>end</key>
-			<string>\)(\s*\bfrom\b)?|\s*(?=:|=|\n|#)</string>
-			<key>endCaptures</key>
-			<dict>
-				<key>1</key>
-				<dict>
-					<key>name</key>
-					<string>storage.type.class.coconut</string>
-				</dict>
-			</dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>begin</key>
-					<string>(?&lt;=\(|,)\s*</string>
-					<key>contentName</key>
-					<string>entity.other.inherited-class.coconut</string>
-					<key>end</key>
-					<string>\s*(?:,|(?=\)))</string>
-					<key>endCaptures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>punctuation.separator.inheritance.coconut</string>
-						</dict>
-					</dict>
-					<key>patterns</key>
-					<array>
-						<dict>
-							<key>include</key>
-							<string>$self</string>
-						</dict>
-					</array>
-				</dict>
-			</array>
 		</dict>
 		<key>comment</key>
 		<dict>
@@ -770,56 +959,42 @@
 			<key>name</key>
 			<string>string.interpolated.placeholder.coconut</string>
 		</dict>
-		<key>entity_name_class</key>
+		<key>constants</key>
 		<dict>
 			<key>patterns</key>
 			<array>
 				<dict>
-					<key>include</key>
-					<string>#illegal_names</string>
+					<key>match</key>
+					<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)(None|True|False|Ellipsis|NotImplemented|TYPE_CHECKING)\b</string>
+					<key>name</key>
+					<string>constant.language.word_like.coconut</string>
 				</dict>
 				<dict>
-					<key>include</key>
-					<string>#generic_names</string>
-				</dict>
-			</array>
-		</dict>
-		<key>entity_name_function</key>
-		<dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>include</key>
-					<string>#magic_function_names</string>
-				</dict>
-				<dict>
-					<key>include</key>
-					<string>#illegal_names</string>
-				</dict>
-				<dict>
-					<key>include</key>
-					<string>#generic_names</string>
+					<key>match</key>
+					<string>(?&lt;=\W|^)\.\.\.(?=\W|$)</string>
+					<key>name</key>
+					<string>constant.language.symbol_like.coconut</string>
 				</dict>
 			</array>
 		</dict>
 		<key>escaped_characters</key>
 		<dict>
 			<key>match</key>
-			<string>\\(x\h{2}|[0-7]{3}|\n|\"|\'|a|b|f|n|r|t|v|\\)</string>
+			<string>\\(x\h{2}|[0-7]{1,3}|\n|\"|\'|a|b|f|n|r|t|v|\\)</string>
 			<key>name</key>
 			<string>constant.character.escaped.special.coconut</string>
 		</dict>
 		<key>escaped_characters_raw</key>
 		<dict>
 			<key>match</key>
-			<string>\\(\'|")</string>
+			<string>\\(\\|\'|"|\n)</string>
 			<key>name</key>
 			<string>constant.character.escaped.raw.special.coconut</string>
 		</dict>
 		<key>escaped_unicode_characters</key>
 		<dict>
 			<key>match</key>
-			<string>\\(u\h{4}|U\h{8}|N\{[a-zA-Z\s]+\})</string>
+			<string>\\(u\h{4}|U\h{8}|N\{[^{}\n]+\})</string>
 			<key>name</key>
 			<string>constant.character.escaped.coconut</string>
 		</dict>
@@ -1592,9 +1767,9 @@
 					<key>begin</key>
 					<string>(?&lt;={)</string>
 					<key>end</key>
-					<string>(?=!|:|})</string>
+					<string>(?=!(?!=)|:|})</string>
 					<key>name</key>
-					<string>meta.self.coconut</string>
+					<string>meta.embedded.expression.fstring.coconut meta.interpolation.coconut</string>
 					<key>patterns</key>
 					<array>
 						<dict>
@@ -2050,168 +2225,58 @@
 				</dict>
 			</array>
 		</dict>
-		<key>function_annotation</key>
-		<dict>
-			<key>begin</key>
-			<string>\s*(-&gt;)\s*</string>
-			<key>beginCaptures</key>
-			<dict>
-				<key>1</key>
-				<dict>
-					<key>name</key>
-					<string>keyword.operator.annotation.assignment.coconut</string>
-				</dict>
-			</dict>
-			<key>end</key>
-			<string>(?=\s*[:=])</string>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>include</key>
-					<string>$self</string>
-				</dict>
-			</array>
-		</dict>
 		<key>function_arguments</key>
 		<dict>
 			<key>begin</key>
 			<string>\(</string>
 			<key>end</key>
-			<string>(?=\))</string>
+			<string>\)</string>
 			<key>patterns</key>
 			<array>
 				<dict>
-					<key>include</key>
-					<string>#comment</string>
+					<key>begin</key>
+					<string>:(?![:=])</string>
+					<key>end</key>
+					<string>(?=[,)]|=(?![=&gt;]))</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>$self</string>
+						</dict>
+					</array>
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>\b([a-zA-Z_]\w*)\s*(?:\([^)]*\)\s*)?(=|`)</string>
+					<string>(?&lt;![=!&lt;&gt;])=(?![=&gt;])</string>
 					<key>beginCaptures</key>
 					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>variable.parameter.function.coconut</string>
-						</dict>
-						<key>2</key>
+						<key>0</key>
 						<dict>
 							<key>name</key>
 							<string>keyword.operator.assignment.coconut</string>
 						</dict>
 					</dict>
 					<key>end</key>
-					<string>(?=[,\n)])</string>
+					<string>(?=[,)])</string>
 					<key>patterns</key>
 					<array>
 						<dict>
-							<key>begin</key>
-							<string>(?&lt;=(=|`))\s*</string>
-							<key>beginCaptures</key>
-							<dict>
-								<key>1</key>
-								<dict>
-									<key>name</key>
-									<string>keyword.operator.assignment.coconut</string>
-								</dict>
-							</dict>
-							<key>end</key>
-							<string>(?=[,\n)])</string>
-							<key>patterns</key>
-							<array>
-								<dict>
-									<key>include</key>
-									<string>$self</string>
-								</dict>
-							</array>
-						</dict>
-						<dict>
-							<key>begin</key>
-							<string>\s*\b(?=&lt;?:|\+|\w)</string>
-							<key>end</key>
-							<string>(?=(=|`)|[,\n)])</string>
-							<key>endCaptures</key>
-							<dict>
-								<key>1</key>
-								<dict>
-									<key>name</key>
-									<string>keyword.operator.assignment.coconut</string>
-								</dict>
-							</dict>
-							<key>patterns</key>
-							<array>
-								<dict>
-									<key>include</key>
-									<string>$self</string>
-								</dict>
-							</array>
+							<key>include</key>
+							<string>$self</string>
 						</dict>
 					</array>
 				</dict>
-				<dict>
-					<key>begin</key>
-					<string>\b([a-zA-Z_]\w*)\s*(?:\([^)]*\)\s*)?</string>
-					<key>beginCaptures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>variable.parameter.function.coconut</string>
-						</dict>
-					</dict>
-					<key>end</key>
-					<string>(?=[,\n()])</string>
-					<key>patterns</key>
-					<array>
-						<dict>
-							<key>begin</key>
-							<string>\s*\b(?=&lt;?:|\+|\w)</string>
-							<key>end</key>
-							<string>(?=[,\n)])</string>
-							<key>patterns</key>
-							<array>
-								<dict>
-									<key>include</key>
-									<string>$self</string>
-								</dict>
-							</array>
-						</dict>
-					</array>
-				</dict>
-			</array>
-		</dict>
-		<key>function_entity_name</key>
-		<dict>
-			<key>begin</key>
-			<string>(?=[a-zA-Z_]\w*)</string>
-			<key>contentName</key>
-			<string>entity.name.function.coconut</string>
-			<key>end</key>
-			<string>(?!\w)</string>
-			<key>patterns</key>
-			<array>
 				<dict>
 					<key>include</key>
-					<string>#entity_name_function</string>
+					<string>#pattern</string>
 				</dict>
 			</array>
-		</dict>
-		<key>generic_names</key>
-		<dict>
-			<key>match</key>
-			<string>[a-zA-Z_]\w*</string>
-		</dict>
-		<key>illegal_names</key>
-		<dict>
-			<key>match</key>
-			<string>\b(and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|_coconut\w*)\b</string>
-			<key>name</key>
-			<string>invalid.illegal_names.name.coconut</string>
 		</dict>
 		<key>keyword_arguments</key>
 		<dict>
 			<key>begin</key>
-			<string>\b([a-zA-Z_]\w*)\s*(=)(?!=)</string>
+			<string>(?&lt;![\w.])([^\W\d]\w*)\s*(=)(?![=&gt;])</string>
 			<key>beginCaptures</key>
 			<dict>
 				<key>1</key>
@@ -2245,7 +2310,7 @@
 		<key>magic_function_names</key>
 		<dict>
 			<key>match</key>
-			<string>\b__(abs|add|and|await|bool|bytes|call|ceil|complex|contains|copy|deepcopy|del|delattr|delete|delitem|dir|div|divmod|a?enter|eq|a?exit|float|floor|floordiv|format|ge|get|getattr|getattribute|getinitargs|getitem|getnewargs|getstate|gt|hash|hex|iadd|iand|idiv|ifloordiv|ilshift|imul|index|init|instancecheck|int|invert|ior|ipow|irshift|isub|a?iter|itruediv|ixor|le|len|lshift|lt|metaclass|missing|mod|mul|ne|neg|new|a?next|oct|or|pos|pow|prepare|radd|rand|rdiv|rdivmod|reduce|reduce_ex|repr|reversed|rfloordiv|rlshift|rmod|rmul|ror|round|rpow|rrshift|rshift|rsub|rtruediv|rxor|set|setattr|setitem|setstate|sizeof|str|sub|subclasscheck|subclasshook|truediv|trunc|unicode|weakref|xor|matmul|fmap|set_name|iter_getitem)__\b</string>
+			<string>\b__(?:abs|add|and|await|bool|bytes|call|ceil|complex|contains|copy|deepcopy|del|delattr|delete|delitem|dir|div|divmod|a?enter|eq|a?exit|float|floor|floordiv|format|ge|get|getattr|getattribute|getinitargs|getitem|getnewargs|getstate|gt|hash|hex|iadd|iand|idiv|ifloordiv|ilshift|imul|index|init|instancecheck|int|invert|ior|ipow|irshift|isub|a?iter|itruediv|ixor|le|len|lshift|lt|metaclass|missing|mod|mul|ne|neg|new|a?next|oct|or|pos|pow|prepare|radd|rand|rdiv|rdivmod|reduce|reduce_ex|repr|reversed|rfloordiv|rlshift|rmod|rmul|ror|round|rpow|rrshift|rshift|rsub|rtruediv|rxor|set|setattr|setitem|setstate|sizeof|str|sub|subclasscheck|subclasshook|truediv|trunc|unicode|weakref|xor|matmul|fmap|set_name|iter_getitem)__\b</string>
 			<key>name</key>
 			<string>support.function.magic.coconut</string>
 		</dict>
@@ -2256,142 +2321,320 @@
 			<key>name</key>
 			<string>support.variable.magic.coconut</string>
 		</dict>
-		<key>regular_expressions</key>
+		<key>numbers</key>
 		<dict>
-			<key>patterns</key>
-			<array>
+			<key>captures</key>
+			<dict>
+				<key>1</key>
 				<dict>
-					<key>match</key>
-					<string>(?&lt;=\()\?(=|!|&lt;=|&lt;!|:|P&lt;[a-zA-Z_]\w*?&gt;|\(([1-9]\d?|[a-zA-Z_]\w*)\))</string>
 					<key>name</key>
-					<string>constant.character.escape.coconut</string>
+					<string>constant.numeric.integer.binary.coconut</string>
 				</dict>
+				<key>2</key>
 				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>constant.character.escape.coconut</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\((\?P=)([a-zA-Z_]\w*)\)</string>
 					<key>name</key>
-					<string>keyword.other.group_reference_name.regex.coconut</string>
+					<string>constant.numeric.integer.hexadecimal.coconut</string>
 				</dict>
+				<key>3</key>
 				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>constant.character.escape.coconut</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>(\\g)&lt;([a-zA-Z_]\w*|[1-9]\d*)&gt;</string>
 					<key>name</key>
-					<string>keyword.other.group_reference_name.regex.coconut</string>
+					<string>constant.numeric.integer.octal.coconut</string>
 				</dict>
+				<key>4</key>
 				<dict>
-					<key>match</key>
-					<string>\\[bBAZzG]|\^|\$</string>
 					<key>name</key>
-					<string>keyword.control.anchor.regex.coconut</string>
+					<string>constant.numeric.float_and_complex.decimal.pointfloat.coconut</string>
 				</dict>
+				<key>5</key>
 				<dict>
-					<key>match</key>
-					<string>\\[1-9]\d*</string>
 					<key>name</key>
-					<string>keyword.other.group_reference_order.regex.coconut</string>
+					<string>constant.numeric.float_and_complex.decimal.exponent.coconut</string>
 				</dict>
+				<key>6</key>
 				<dict>
-					<key>match</key>
-					<string>[?+*][?+]?|\{(\d+,\d+|\d+,|,\d+|\d+)\}\??</string>
 					<key>name</key>
-					<string>keyword.operator.quantifier.regex.coconut</string>
+					<string>constant.numeric.integer_and_complex.decimal.coconut</string>
 				</dict>
+				<key>7</key>
 				<dict>
-					<key>match</key>
-					<string>\|</string>
 					<key>name</key>
-					<string>keyword.operator.or.regex.coconut</string>
+					<string>constant.numeric.float_and_complex.decimal.floatnumber.coconut</string>
 				</dict>
-				<dict>
-					<key>begin</key>
-					<string>\(\?#</string>
-					<key>end</key>
-					<string>\)</string>
-					<key>name</key>
-					<string>comment.block.regex.coconut</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\(\?[aiLmsux]+\)</string>
-					<key>name</key>
-					<string>keyword.other.option_toggle.regex.coconut</string>
-				</dict>
-				<dict>
-					<key>include</key>
-					<string>#regular_expressions_escaped_characters</string>
-				</dict>
-				<dict>
-					<key>include</key>
-					<string>#regular_expressions_character_classes</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>[()]</string>
-					<key>name</key>
-					<string>keyword.operator.group.regex.coconut</string>
-				</dict>
-			</array>
+			</dict>
+			<key>match</key>
+			<string>(?&lt;![\w.])(?:(0[bB][01_]+)|(0[xX][\h_]+)|(0[oO][0-7_]+)|(\d[\d_]*\.(?!\.)(?:\d[\d_]*)?(?:[eE⏨][+-]?\d[\d_]*)?[iIjJ]?(?!\w))|(\d[\d_]*[eE⏨][+-]?\d[\d_]*[iIjJ]?)|(\d[\d_]*[iIjJ]?)|(\.\d[\d_]*(?:[eE⏨][+-]?\d[\d_]*)?[iIjJ]?(?!\.)))</string>
 		</dict>
-		<key>regular_expressions_character_classes</key>
+		<key>operators</key>
+		<dict>
+			<key>captures</key>
+			<dict>
+				<key>1</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.arrow.coconut</string>
+				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.assignment.augmented.coconut</string>
+				</dict>
+				<key>3</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.arithmetic.coconut</string>
+				</dict>
+				<key>4</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.comparison.coconut</string>
+				</dict>
+				<key>5</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.value_and_annotation_assignment.coconut</string>
+				</dict>
+			</dict>
+			<key>match</key>
+			<string>(?=[-+*/%^~@$|&amp;`:=&lt;&gt;!?.¬≠≤≥⊆⊇⊊⊋↑÷−⁻∧∩∨∪⊻…«»×→⇒↦↤∘])(?:(-&gt;|=&gt;|→|⇒)|((?:\|\??\*?\*?&gt;|&lt;\*?\*?\??\||(?:&lt;\*?\*?\??)?\.\.(?!\.)(?&lt;!\.\.\.)(?:\??\*?\*?&gt;)?|\??\*?\*?↦|↤\*?\*?\??|&lt;?\*?\*?\??∘\??\*?\*?&gt;?|\*\*|//|&lt;&lt;|&gt;&gt;|::|\?\?|\|\||[-+*/%^~@$|&amp;:]|[↑÷−⁻∧∩∨∪⊻…«»×])=(?!=))|(\|\??\*?\*?&gt;|&lt;\*?\*?\??\||(?:&lt;\*?\*?\??)?\.\.(?!\.)(?&lt;!\.\.\.)(?:\??\*?\*?&gt;)?|\??\*?\*?↦|↤\*?\*?\??|&lt;?\*?\*?\??∘\??\*?\*?&gt;?|\*\*|//|&lt;&lt;|&gt;&gt;|::|\?\??|\|\||&amp;:|[-+*/%^~@$|&amp;`]|!+(?!=)|[↑÷−⁻∧∩∨∪⊻…«»×])|(==|!=|&lt;=|&gt;=|&lt;(?!:)|&gt;|¬=|[≠≤≥⊆⊇⊊⊋])|(=|&lt;:))</string>
+		</dict>
+		<key>pattern</key>
 		<dict>
 			<key>patterns</key>
 			<array>
 				<dict>
-					<key>match</key>
-					<string>\\[wWsSdD]|\.</string>
-					<key>name</key>
-					<string>constant.character.character_class.regex.coconut</string>
+					<key>include</key>
+					<string>#comment</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#f_string_quoted</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#string_quoted_regex</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#string_quoted</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#numbers</string>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#constants</string>
 				</dict>
 				<dict>
 					<key>begin</key>
-					<string>\[(\^)?(\](?=.*\]))?</string>
+					<string>\bif\b</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.flow_block_delimiters.coconut</string>
+						</dict>
+					</dict>
+					<key>end</key>
+					<string>(?=[)\]}])</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>$self</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>\b(is)\b|(==)</string>
 					<key>beginCaptures</key>
 					<dict>
 						<key>1</key>
 						<dict>
 							<key>name</key>
-							<string>keyword.operator.negation.regex.coconut</string>
+							<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.comparison.coconut</string>
 						</dict>
 					</dict>
 					<key>end</key>
-					<string>\]</string>
-					<key>name</key>
-					<string>constant.other.character_class.set.regex.coconut</string>
+					<string>(?=[,)\]}]|\|(?!\|)|(?&lt;![=!&lt;&gt;])=(?![=&gt;])|\b(?:and|or|as|if)\b)</string>
 					<key>patterns</key>
 					<array>
 						<dict>
-							<key>match</key>
-							<string>\[|\\\\|\\\]</string>
-							<key>name</key>
-							<string>constant.character.escaped.special.regex.except.coconut</string>
-						</dict>
-						<dict>
 							<key>include</key>
-							<string>#regular_expressions_character_classes</string>
-						</dict>
-						<dict>
-							<key>include</key>
-							<string>#regular_expressions_escaped_characters</string>
+							<string>$self</string>
 						</dict>
 					</array>
 				</dict>
+				<dict>
+					<key>begin</key>
+					<string>(?=`[^`\n]*`)</string>
+					<key>end</key>
+					<string>(?=[,)\]}]|\|(?!\|)|(?&lt;![=!&lt;&gt;])=(?![=&gt;])|\b(?:and|or|as|if)\b)</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>begin</key>
+							<string>`</string>
+							<key>beginCaptures</key>
+							<dict>
+								<key>0</key>
+								<dict>
+									<key>name</key>
+									<string>keyword.operator.arithmetic.coconut</string>
+								</dict>
+							</dict>
+							<key>end</key>
+							<string>`</string>
+							<key>endCaptures</key>
+							<dict>
+								<key>0</key>
+								<dict>
+									<key>name</key>
+									<string>keyword.operator.arithmetic.coconut</string>
+								</dict>
+							</dict>
+							<key>patterns</key>
+							<array>
+								<dict>
+									<key>include</key>
+									<string>$self</string>
+								</dict>
+							</array>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>$self</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(and|in|not|or)\b</string>
+					<key>name</key>
+					<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\bas\b|\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)final(?=\s+[^\W\d]\w*)</string>
+					<key>name</key>
+					<string>keyword.other.coconut</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?&lt;!\.)(?&lt;!(?&lt;!\\)\\)(?:class|data(?=\s+(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b|where\b)\\?[^\W\d]))\b</string>
+					<key>name</key>
+					<string>storage.type.class.coconut</string>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>(?=[^\W\d]\w*(?:\s*\.\s*[^\W\d]\w*)*\s*(?:\$?\(|-&gt;|→)|[^\W\d]\w*\s*\.\s*[^\W\d]\w*)</string>
+					<key>end</key>
+					<string>(?&lt;=\w)(?!\w|\s*\.\s*\w)</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#builtin_types</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#builtin_functions</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#builtin_exceptions</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[^\W\d]\w*</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>[^\W\d]\w*</string>
+					<key>name</key>
+					<string>variable.parameter.function.coconut</string>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>\((?=(?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*(?:-&gt;|→))|(?&lt;=\$)\(</string>
+					<key>end</key>
+					<string>\)</string>
+					<key>name</key>
+					<string>meta.structure.group.coconut</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>$self</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>\(</string>
+					<key>end</key>
+					<string>\)</string>
+					<key>name</key>
+					<string>meta.structure.group.coconut</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#pattern</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>\[</string>
+					<key>end</key>
+					<string>\]</string>
+					<key>name</key>
+					<string>meta.structure.list.coconut</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#pattern</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>\{</string>
+					<key>end</key>
+					<string>\}</string>
+					<key>name</key>
+					<string>meta.structure.dictionary.coconut</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#pattern</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#operators</string>
+				</dict>
 			</array>
+		</dict>
+		<key>regular_expressions_character_classes</key>
+		<dict>
+			<key>match</key>
+			<string>\\[wWsSdD]|\.</string>
+			<key>name</key>
+			<string>constant.character.character_class.regex.coconut</string>
 		</dict>
 		<key>regular_expressions_escaped_characters</key>
 		<dict>
@@ -3062,12 +3305,133 @@
 							<string>#string_patterns</string>
 						</dict>
 						<dict>
-							<key>include</key>
-							<string>#regular_expressions</string>
+							<key>match</key>
+							<string>(?:(?&lt;=\s)|^)#(?:(?!\'\'\').)*</string>
+							<key>name</key>
+							<string>comment.line.hashmark.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>(?&lt;=\()\?(=|!|&lt;=|&lt;!|:|P&lt;[a-zA-Z_]\w*?&gt;|\(([1-9]\d?|[a-zA-Z_]\w*)\))</string>
+							<key>name</key>
+							<string>constant.character.escape.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>\((\?P=)([a-zA-Z_]\w*)\)</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>(\\g)&lt;([a-zA-Z_]\w*|[1-9]\d*)&gt;</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[bBAZzG]|\^|\$</string>
+							<key>name</key>
+							<string>keyword.control.anchor.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[1-9]\d*</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_order.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[?+*][?+]?|\{(\d+,\d+|\d+,|,\d+|\d+)\}\??</string>
+							<key>name</key>
+							<string>keyword.operator.quantifier.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\|</string>
+							<key>name</key>
+							<string>keyword.operator.or.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\(\?#</string>
+							<key>end</key>
+							<string>\)|(?=\'\'\')</string>
+							<key>name</key>
+							<string>comment.block.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\(\?[aiLmsux]+\)</string>
+							<key>name</key>
+							<string>keyword.other.option_toggle.regex.coconut</string>
 						</dict>
 						<dict>
 							<key>include</key>
-							<string>#comment</string>
+							<string>#regular_expressions_escaped_characters</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#regular_expressions_character_classes</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\[(\^)?(\](?=.*\]))?</string>
+							<key>beginCaptures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>keyword.operator.negation.regex.coconut</string>
+								</dict>
+							</dict>
+							<key>end</key>
+							<string>\]|(?=\'\'\')</string>
+							<key>name</key>
+							<string>constant.other.character_class.set.regex.coconut</string>
+							<key>patterns</key>
+							<array>
+								<dict>
+									<key>include</key>
+									<string>#escaped_characters_raw</string>
+								</dict>
+								<dict>
+									<key>match</key>
+									<string>\[|\\\\|\\\]</string>
+									<key>name</key>
+									<string>constant.character.escaped.special.regex.except.coconut</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_character_classes</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_escaped_characters</string>
+								</dict>
+							</array>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[()]</string>
+							<key>name</key>
+							<string>keyword.operator.group.regex.coconut</string>
 						</dict>
 					</array>
 				</dict>
@@ -3101,8 +3465,127 @@
 							<string>#string_patterns</string>
 						</dict>
 						<dict>
+							<key>match</key>
+							<string>(?&lt;=\()\?(=|!|&lt;=|&lt;!|:|P&lt;[a-zA-Z_]\w*?&gt;|\(([1-9]\d?|[a-zA-Z_]\w*)\))</string>
+							<key>name</key>
+							<string>constant.character.escape.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>\((\?P=)([a-zA-Z_]\w*)\)</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>(\\g)&lt;([a-zA-Z_]\w*|[1-9]\d*)&gt;</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[bBAZzG]|\^|\$</string>
+							<key>name</key>
+							<string>keyword.control.anchor.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[1-9]\d*</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_order.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[?+*][?+]?|\{(\d+,\d+|\d+,|,\d+|\d+)\}\??</string>
+							<key>name</key>
+							<string>keyword.operator.quantifier.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\|</string>
+							<key>name</key>
+							<string>keyword.operator.or.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\(\?#</string>
+							<key>end</key>
+							<string>\)|(?=[\'\n])</string>
+							<key>name</key>
+							<string>comment.block.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\(\?[aiLmsux]+\)</string>
+							<key>name</key>
+							<string>keyword.other.option_toggle.regex.coconut</string>
+						</dict>
+						<dict>
 							<key>include</key>
-							<string>#regular_expressions</string>
+							<string>#regular_expressions_escaped_characters</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#regular_expressions_character_classes</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\[(\^)?(\](?=.*\]))?</string>
+							<key>beginCaptures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>keyword.operator.negation.regex.coconut</string>
+								</dict>
+							</dict>
+							<key>end</key>
+							<string>\]|(?=[\'\n])</string>
+							<key>name</key>
+							<string>constant.other.character_class.set.regex.coconut</string>
+							<key>patterns</key>
+							<array>
+								<dict>
+									<key>include</key>
+									<string>#escaped_characters_raw</string>
+								</dict>
+								<dict>
+									<key>match</key>
+									<string>\[|\\\\|\\\]</string>
+									<key>name</key>
+									<string>constant.character.escaped.special.regex.except.coconut</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_character_classes</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_escaped_characters</string>
+								</dict>
+							</array>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[()]</string>
+							<key>name</key>
+							<string>keyword.operator.group.regex.coconut</string>
 						</dict>
 					</array>
 				</dict>
@@ -3128,12 +3611,133 @@
 							<string>#string_patterns</string>
 						</dict>
 						<dict>
-							<key>include</key>
-							<string>#regular_expressions</string>
+							<key>match</key>
+							<string>(?:(?&lt;=\s)|^)#(?:(?!""").)*</string>
+							<key>name</key>
+							<string>comment.line.hashmark.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>(?&lt;=\()\?(=|!|&lt;=|&lt;!|:|P&lt;[a-zA-Z_]\w*?&gt;|\(([1-9]\d?|[a-zA-Z_]\w*)\))</string>
+							<key>name</key>
+							<string>constant.character.escape.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>\((\?P=)([a-zA-Z_]\w*)\)</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>(\\g)&lt;([a-zA-Z_]\w*|[1-9]\d*)&gt;</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[bBAZzG]|\^|\$</string>
+							<key>name</key>
+							<string>keyword.control.anchor.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[1-9]\d*</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_order.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[?+*][?+]?|\{(\d+,\d+|\d+,|,\d+|\d+)\}\??</string>
+							<key>name</key>
+							<string>keyword.operator.quantifier.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\|</string>
+							<key>name</key>
+							<string>keyword.operator.or.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\(\?#</string>
+							<key>end</key>
+							<string>\)|(?=""")</string>
+							<key>name</key>
+							<string>comment.block.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\(\?[aiLmsux]+\)</string>
+							<key>name</key>
+							<string>keyword.other.option_toggle.regex.coconut</string>
 						</dict>
 						<dict>
 							<key>include</key>
-							<string>#comment</string>
+							<string>#regular_expressions_escaped_characters</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#regular_expressions_character_classes</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\[(\^)?(\](?=.*\]))?</string>
+							<key>beginCaptures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>keyword.operator.negation.regex.coconut</string>
+								</dict>
+							</dict>
+							<key>end</key>
+							<string>\]|(?=""")</string>
+							<key>name</key>
+							<string>constant.other.character_class.set.regex.coconut</string>
+							<key>patterns</key>
+							<array>
+								<dict>
+									<key>include</key>
+									<string>#escaped_characters_raw</string>
+								</dict>
+								<dict>
+									<key>match</key>
+									<string>\[|\\\\|\\\]</string>
+									<key>name</key>
+									<string>constant.character.escaped.special.regex.except.coconut</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_character_classes</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_escaped_characters</string>
+								</dict>
+							</array>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[()]</string>
+							<key>name</key>
+							<string>keyword.operator.group.regex.coconut</string>
 						</dict>
 					</array>
 				</dict>
@@ -3167,8 +3771,127 @@
 							<string>#string_patterns</string>
 						</dict>
 						<dict>
+							<key>match</key>
+							<string>(?&lt;=\()\?(=|!|&lt;=|&lt;!|:|P&lt;[a-zA-Z_]\w*?&gt;|\(([1-9]\d?|[a-zA-Z_]\w*)\))</string>
+							<key>name</key>
+							<string>constant.character.escape.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>\((\?P=)([a-zA-Z_]\w*)\)</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>constant.character.escape.coconut</string>
+								</dict>
+							</dict>
+							<key>match</key>
+							<string>(\\g)&lt;([a-zA-Z_]\w*|[1-9]\d*)&gt;</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_name.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[bBAZzG]|\^|\$</string>
+							<key>name</key>
+							<string>keyword.control.anchor.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\\[1-9]\d*</string>
+							<key>name</key>
+							<string>keyword.other.group_reference_order.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[?+*][?+]?|\{(\d+,\d+|\d+,|,\d+|\d+)\}\??</string>
+							<key>name</key>
+							<string>keyword.operator.quantifier.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\|</string>
+							<key>name</key>
+							<string>keyword.operator.or.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\(\?#</string>
+							<key>end</key>
+							<string>\)|(?=["\n])</string>
+							<key>name</key>
+							<string>comment.block.regex.coconut</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\(\?[aiLmsux]+\)</string>
+							<key>name</key>
+							<string>keyword.other.option_toggle.regex.coconut</string>
+						</dict>
+						<dict>
 							<key>include</key>
-							<string>#regular_expressions</string>
+							<string>#regular_expressions_escaped_characters</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#regular_expressions_character_classes</string>
+						</dict>
+						<dict>
+							<key>begin</key>
+							<string>\[(\^)?(\](?=.*\]))?</string>
+							<key>beginCaptures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>keyword.operator.negation.regex.coconut</string>
+								</dict>
+							</dict>
+							<key>end</key>
+							<string>\]|(?=["\n])</string>
+							<key>name</key>
+							<string>constant.other.character_class.set.regex.coconut</string>
+							<key>patterns</key>
+							<array>
+								<dict>
+									<key>include</key>
+									<string>#escaped_characters_raw</string>
+								</dict>
+								<dict>
+									<key>match</key>
+									<string>\[|\\\\|\\\]</string>
+									<key>name</key>
+									<string>constant.character.escaped.special.regex.except.coconut</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_character_classes</string>
+								</dict>
+								<dict>
+									<key>include</key>
+									<string>#regular_expressions_escaped_characters</string>
+								</dict>
+							</array>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>[()]</string>
+							<key>name</key>
+							<string>keyword.operator.group.regex.coconut</string>
 						</dict>
 					</array>
 				</dict>
@@ -3447,6 +4170,51 @@
 			</dict>
 			<key>match</key>
 			<string>(?:(?&lt;=[=(,]:)|(?&lt;=[=(,]\s:)|(?&lt;=return\s:)|(?&lt;!\\|\.)(?=\btype\s*(?:["\']|\((?:[^()]|\([^()]*\))*\)\s*-&gt;|\((?:[^();]|\([^()]*\))*;|\\?(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not|or|then|where)\b)(?!\d)\w)))\b(type)\b</string>
+		</dict>
+		<key>type_parameters</key>
+		<dict>
+			<key>begin</key>
+			<string>\[</string>
+			<key>end</key>
+			<string>\]</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>include</key>
+					<string>#comment</string>
+				</dict>
+				<dict>
+					<key>begin</key>
+					<string>&lt;:|&lt;=|:(?![:=])|=(?!=)</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.value_and_annotation_assignment.coconut</string>
+						</dict>
+					</dict>
+					<key>end</key>
+					<string>(?=[,\]]|=(?![=&gt;]))</string>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>$self</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>include</key>
+					<string>#operators</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>[^\W\d]\w*</string>
+					<key>name</key>
+					<string>entity.name.type.parameter.coconut</string>
+				</dict>
+			</array>
 		</dict>
 	</dict>
 	<key>scopeName</key>

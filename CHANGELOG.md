@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.12.1
+
+Many fixes to the syntax highlighting, in both VS Code and Sublime Text (which also apply before the language server has started, and in Markdown):
+
+- Fixed the rest of a file being highlighted as if it were in a string (or a pattern) after `case("a" | "b") = ...` in a `case def`, `r"["` or another regular expression with a bracket or a `(?#` that isn't closed, or a `#` in a triple-quoted raw string. The `type(...) -> ...` line of a `case def` also changed the highlighting of the line after it.
+- `async def` functions have their names and parameters highlighted.
+- Patterns in the parameters of a function, in `case(...)`, and in `data` fields are highlighted as patterns: strings, numbers, and `None` have their usual colors, only the names that the pattern gives values to look like parameters (so not the `Leaf` of `case(Leaf(x))`), and the guard after `if` is highlighted as code rather than as an error.
+- `data`, `match`, `case`, `cases`, `where`, `then`, `operator`, `matches`, `lazy`, and `final` are only highlighted as keywords where they are keywords, and not in, for example, `data = f(data)`, `if match:`, `import operator`, `x.data`, or `f(data=1)`.
+- The parameters of statement lambdas (`def (x) -> ...`) and `=>` lambdas are highlighted, and so are the names and parameters in infix, operator, and dotted function definitions, such as ``def x `op` y``, `def self + other`, `def (<+>)(x, y)`, and `def A.f(x)`.
+- The fields of `data` types look like parameters rather than like classes, and so do type parameters like types rather than like functions. The base classes of a `class`, `data`, or `union` and the name in a `type` statement are highlighted too.
+- The code in the braces of f-strings and t-strings no longer has the color of the text around it, and VS Code completes and matches brackets in it as it does in other code.
+- `and`, `or`, `not`, `in`, and `is` have the color that they have in Python files in VS Code's themes.
+- Smaller fixes: `!=` and `\N{HYPHEN-MINUS}` in f-strings, `rf"\\"`, attributes named like exceptions, `0XFF`, `1⏨3`, names that aren't in ASCII, `def` with a \ before the name, custom operators where they're declared, and `->` and other operators being split in two.
+- Tests: the grammar is tested with the library that VS Code highlights with, and `langs/Coconut.tmLanguage` has to be what `sublime_coconut/specification.py` gives.
+
 ## 2.12.0
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev59 on.)
