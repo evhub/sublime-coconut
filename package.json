@@ -2,7 +2,7 @@
     "name": "coconut",
     "displayName": "Coconut (Official)",
     "description": "Coconut, the functional language that compiles to Python: errors as you type, go to definition, completions, hover docs, type checking, formatting, running code and cells, and syntax highlighting.",
-    "version": "2.12.1",
+    "version": "2.12.2",
     "publisher": "evhub",
     "author": {
         "name": "evhub"
