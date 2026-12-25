@@ -9,6 +9,7 @@
 - `Coconut: Show Compiled Python` works in notebooks.
 - `Ctrl+Enter` and `Shift+Enter` in a notebook's Coconut cells run them with the notebook's kernel, as in other notebooks, rather than in the Coconut interpreter in the terminal.
 - The `format` command and the `coconut_format` MCP tool also format the Coconut code in notebooks (with a version of Coconut that can). The other commands say that they don't work on notebooks, rather than reading the notebook as if it were Coconut code.
+- `ModuleNotFoundError`, `RecursionError`, `ExceptionGroup`, `EncodingWarning`, `aiter`, `anext`, `__spec__`, and a few other built-ins that Python has added over the years are highlighted.
 
 ## 2.10.1
 

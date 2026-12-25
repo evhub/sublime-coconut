@@ -65,7 +65,7 @@ def grammar():
 
 def test_builtins_highlighted(grammar):
     builtins = [name for name in constants.coconut_specific_builtins if not name.startswith("_")]
-    builtins += list(constants.coconut_exceptions)
+    builtins += list(constants.coconut_exceptions) + list(constants.python_builtins) + list(constants.python_exceptions)
     missing = [name for name in builtins if not highlighted_as_word(grammar, name)]
     assert missing == [], "Coconut built-ins that sublime_coconut/specification.py doesn't highlight: " + repr(missing)
 
