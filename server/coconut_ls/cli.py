@@ -36,6 +36,9 @@ from .notebooks import InvalidNotebook, shown_cell
 from .symbols import COCONUT_EXTENSIONS, NOTEBOOK_EXTENSION, iter_coconut_files
 from .uris import source_encoding
 
+# seconds for finding what each name is
+INFER_TIME = 30
+
 SEVERITY_NAMES = {1: "error", 2: "warning", 3: "info", 4: "hint"}
 
 NO_COCONUT_MESSAGE = "there's no Coconut code in this notebook, since it doesn't use the Coconut kernel or have any %%coconut cells"
@@ -119,7 +122,8 @@ class Engine(object):
         from .intel import coconut_source_for
         from .overlay import Overlay
         from .resolve import Files
-        self.files = Files(coconut_source_for)
+        # (what isn't found in time is left out, which e.g. a check for missing cases in CI shouldn't do just because the computer is busy)
+        self.files = Files(coconut_source_for, infer_time=INFER_TIME)
         self.overlay = Overlay(lambda text: self.compiler.call("compile", {"code": text, "settings": dict(self.settings, lint=False)}).get("compiled"))
 
     def read(self, path, text=None):
