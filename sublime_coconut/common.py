@@ -46,6 +46,120 @@ def string_prefixes(required, optional=()):
                 alts.add("".join(perm))
     return "(?i:" + "|".join(sorted(alts, key=lambda alt: (-len(alt), alt))) + ")"
 
+def regular_expressions(string_end):
+    """Patterns for what's in a regular expression. Since the end of a string isn't looked for in the rules inside of it that have
+    ends of their own, they have to end at the end of the string too (string_end), or else the [ of e.g. r"[" would
+    make the rest of the file part of the string."""
+    return [
+        {
+            # (?=  positive look-ahead)
+            # (?!  negative look-ahead)
+            # (?<= positive look-behind)
+            # (?<! negative look-behind)
+            # (?:  non-capturing)
+            # (?P<id> group)
+            # (?(id/name)yes-pattern|no-pattern)
+            'name' : 'constant.character.escape.{SCOPE}',
+            'match': r'(?<=\()\?(=|!|<=|<!|:|P<[a-zA-Z_]\w*?>|'
+                     r'\(([1-9]\d?|[a-zA-Z_]\w*)\))'
+            # NOTE: the problem of making this to be a begin/end block
+            #       is that the patterns needs to include the multiline-
+            #       comments only if the expression is in multline
+            #       quotes otherwise it should be exclude it...
+        },
+        {
+            # (?P=this_is_a_group)
+            'name' : 'keyword.other.group_reference_name.regex.{SCOPE}',
+            'match': r'\((\?P=)([a-zA-Z_]\w*)\)',
+            'captures':
+            {
+                1: {'name': 'constant.character.escape.{SCOPE}'}
+            }
+        },
+        {
+            # \g<this_is_a_group>
+            'name' : 'keyword.other.group_reference_name.regex.{SCOPE}',
+            'match': r'(\\g)<([a-zA-Z_]\w*|[1-9]\d*)>',
+            'captures':
+            {
+                1: {'name': 'constant.character.escape.{SCOPE}'}
+            }
+        },
+        {
+            'name' : 'keyword.control.anchor.regex.{SCOPE}',
+            'match': r'\\[bBAZzG]|\^|\$'
+        },
+        {
+            # \number
+            'name' : 'keyword.other.group_reference_order.regex.{SCOPE}',
+            'match': r'\\[1-9]\d*'
+        },
+        {
+            # {2}, {2,}, {,2}, {2,3}, {2,3}?
+            'name' : 'keyword.operator.quantifier.regex.{SCOPE}',
+            'match': r'[?+*][?+]?|\{(\d+,\d+|\d+,|,\d+|\d+)\}\??'
+        },
+        {
+            'name' : 'keyword.operator.or.regex.{SCOPE}',
+            'match': r'\|'
+        },
+        {
+            # (?# comment)
+            'name' : 'comment.block.regex.{SCOPE}',
+            'begin': r'\(\?#',
+            'end'  : r'\)|' + string_end
+        },
+        {
+            # flags: a: ASCII-only matching)
+            #        i: ignore case
+            #        L: locale dependent
+            #        m: multi-line
+            #        s: dot matches all
+            #        u: unicode
+            #        x: extended form (verbose)
+            'name' : 'keyword.other.option_toggle.regex.{SCOPE}',
+            'match': r'\(\?[aiLmsux]+\)'
+        },
+        {
+            'include': '#regular_expressions_escaped_characters'
+        },
+        {
+            'include': '#regular_expressions_character_classes'
+        },
+        {
+            # [set of characters]
+            'name' : 'constant.other.character_class.set.regex.{SCOPE}',
+            'begin': r'\[(\^)?(\](?=.*\]))?',
+            'beginCaptures':
+            {
+                1: {'name': 'keyword.operator.negation.regex.{SCOPE}'}
+            },
+            'patterns':
+            [
+                {'include': '#escaped_characters_raw'},
+                {
+                    'name' : 'constant.character.escaped.special.regex.except.{SCOPE}',
+                    'match': r'\[|\\\\|\\\]'
+                },
+                {'include': '#regular_expressions_character_classes'},
+                {'include': '#regular_expressions_escaped_characters'}
+            ],
+            'end': r'\]|' + string_end
+        },
+        {
+            'name' : 'keyword.operator.group.regex.{SCOPE}',
+            'match': r'[()]'
+        }
+    ]
+
+
+# |> |*> |?**> etc., <| <*| <**?| etc., .. ..> <.. ..*> <*?.. etc. (but not ...), and their unicode versions
+pipes_and_compositions = (
+    r'\|\??\*?\*?>|<\*?\*?\??\|'
+    r'|(?:<\*?\*?\??)?\.\.(?!\.)(?<!\.\.\.)(?:\??\*?\*?>)?'
+    r'|\??\*?\*?↦|↤\*?\*?\??|<?\*?\*?\??∘\??\*?\*?>?'
+)
+
 # Syntax Definition
 syntax = {
     'name': '{NAME}',
@@ -85,47 +199,7 @@ syntax = {
 #-- NUMBERS -------------------------------------------------------------------#
         0x0010:
         {
-            'name' : 'constant.numeric.integer.binary.{SCOPE}',
-            'match': r'\b0b[01_]+'
-        },
-
-        0x0020:
-        {
-            'name' : 'constant.numeric.integer.hexadecimal.{SCOPE}',
-            'match': r'\b0x[\h_]+'
-        },
-
-        0x0030:
-        {
-            'name' : 'constant.numeric.integer.octal.{SCOPE}',
-            'match': r'\b0o[0-7_]+'
-        },
-
-        0x0040:
-        {
-            # .001  .1e6  .1E6  .1e+6  .1E+6  .1e-6  .1E-6
-            'name' : 'constant.numeric.float_and_complex.decimal.floatnumber.{SCOPE}',
-            'match': r'(?<!\.)(?<=\W|^)\.\d[\d_]*([eE][+-]?\d[\d_]*)?[iIjJ]?(?!\.)'
-        },
-
-        0x0050:
-        {
-            # 1.  1.0  1.e10  1.1e6  1.1E6  1.1e+6  1.1E+6  1.1e-6  1.1E-6
-            'name' : 'constant.numeric.float_and_complex.decimal.pointfloat.{SCOPE}',
-            'match': r'\d[\d_]*\.([\d_]*([eE][+-]?\d[\d_]*)?)?[iIjJ]?(?=\W)(?!\.)'
-        },
-
-        0x0060:
-        {
-            # 1e6  1E6  1e+6  1E+6  1e-6  1E-6
-            'name' : 'constant.numeric.float_and_complex.decimal.exponent.{SCOPE}',
-            'match': r'(?<![\.\d_])\d[\d_]*[eE][+-]?\d[\d_]*[iIjJ]?'
-        },
-
-        0x0070:
-        {
-            'name' : 'constant.numeric.integer_and_complex.decimal.{SCOPE}',
-            'match': r'\b(?<!\.)([1-9][\d_]*|0)[iIjJ]?'
+            'include': '#numbers'
         },
 
 
@@ -154,56 +228,15 @@ syntax = {
 #-- OPERATORS -----------------------------------------------------------------#
         0x00D0:
         {
-            'name' : 'keyword.operator.comparison.{SCOPE}',
-            # no raw strings here so the unicode literals get encoded properly
-            'match': '<=|>=|==|<(?!\\*|\\||:|\\?)|>|!=|\u2260|\u2264|\u2265|\xac='
-                    '|\u2286|\u2287|\u228a|\u228b'
+            'include': '#operators'
         },
 
-        0x00E0:
-        {
-            'name' : 'keyword.operator.assignment.augmented.{SCOPE}',
-            # no raw strings here so the unicode literals get encoded properly
-            'match': '(\+|-|\\*|\\*\\*|/|//|%|<<|>>|\\^|~|@|::|\\$'
-                    '|\\|\\??\\*?\\*?>|<\\*?\\*?\\??\\|'
-                    '|<?\\*?\\*?\\??\\.\\.\\??\\*?\\*?>?'
-                    '|\\?\\??|\\|\u2192|\u21d2|\\??\\*?\\*?\u21a6|\u21a4\\*?\\*?'
-                    '|<?\\*?\u2218\\*?>?|\u2191|\xf7|\u2212|\u207b'
-                    '|\u2227|\u2229|\u2228|\u222a|\u22bb|\u2026'
-                    '|\xab|\xbb|\xd7|\\||&|:)='
-        },
-
-        0x00F0:
-        {
-            'name' : 'keyword.operator.arithmetic.{SCOPE}',
-            # no raw strings here so the unicode literals get encoded properly
-            'match': '\\+|-|\\*|\\*\\*|/|//|%|<<|>>|\\^|~|@|::|\\$'
-                    '|\\|\\??\\*?\\*?>|<\\*?\\*?\\??\\||`|&:'
-                    '|<?\\*?\\*?\\??\\.\\.(?!\\.)\\??\\*?\\*?>?'  # don't match ellipses
-                    '|\\?\\??|\\|\u2192|\u21d2|\\??\\*?\\*?\u21a6|\u21a4\\*?\\*?'
-                    '|<?\\*?\u2218\\*?>?|\u2191|\xf7|\u2212|\u207b'
-                    '|\u2227|\u2229|\u2228|\u222a|\u22bb|\u2026'
-                    '|\xab|\xbb|\xd7|\\||&|->|=>'
-        },
-
-        0x0100:
-        {
-            'name' : 'keyword.operator.value_and_annotation_assignment.{SCOPE}',
-            'match': r':?=|->|<:'
-        },
-
-
-#-- CLASS ---------------------------------------------------------------------#
-        # 0x0110: meta.class
-
-#-- FUNCTION ------------------------------------------------------------------#
-        # 0x0120: meta.function
 
 #-- LAMBDA --------------------------------------------------------------------#
         0x0130:
         {
             'name' : 'meta.function.anonymous.{SCOPE}',
-            'begin': r'\b(lambda)\b',
+            'begin': r'\b(lambda|λ)\b',
             'beginCaptures':
             {
                 1: {'name': 'storage.type.function.anonymous.{SCOPE}'}
@@ -216,7 +249,7 @@ syntax = {
                     [
                         # Keyword arguments
                         {
-                            'begin': r'\b([a-zA-Z_]\w*)\s*(=)',
+                            'begin': r'\b([^\W\d]\w*)\s*(=)',
                             'beginCaptures':
                             {
                                 1: {'name': 'variable.parameter.function.{SCOPE}'},
@@ -231,8 +264,9 @@ syntax = {
                         # Positional arguments
                         {
                             'name' : 'variable.parameter.function.{SCOPE}',
-                            'match': r'\b[a-zA-Z_]\w*'
-                        }
+                            'match': r'[^\W\d]\w*'
+                        },
+                        {'include': '#operators'}
                     ],
                     'end': r'(?=:)'
                 }
@@ -258,23 +292,8 @@ syntax = {
         #     'end': r'(?=\s|$\n?|#)'
         # },
 
-#-- MATRIX OPERATOR -----------------------------------------------------------#
-
-        0x0151:
-        {
-            'name' : 'keyword.operator.arithmetic.{SCOPE}',
-            'match': r'@'
-        },
-
 #-- CONSTANTS -----------------------------------------------------------------#
         # 0x0160: constant.language.word_like
-
-        0x0170:
-        {
-            'name' : 'constant.language.symbol_like.{SCOPE}',
-            'match': r'(?<=\W|^)\.\.\.(?=\W|$)'
-        },
-
 
 #-- STORAGES ------------------------------------------------------------------#
         # 0x0180: storage.type.function
@@ -282,7 +301,7 @@ syntax = {
         0x0190:
         {
             'name' : 'storage.type.class.{SCOPE}',
-            'match': r'\b(class|(?<!\\)data)\b'
+            'match': r'\b(class)\b'
         },
 
 
@@ -364,7 +383,7 @@ syntax = {
                     [
                         {'include': '$self'}
                     ],
-                    'end'  : r'\s*(?:(?=\})|:)'
+                    'end'  : r'\s*(?:(?=\})|:(?![:=]))'
                 },
                 {
                     'begin': r'(?<=:|^)\s*',
@@ -382,7 +401,7 @@ syntax = {
         # GROUPS, TUPLES
         {
             'name' : 'meta.structure.group.{SCOPE}',
-            'begin': r'(?<=,|;|=|\+|-|\*|/|\||:|<|>|~|%|\^|\\|@|`|\\)\s*\(',
+            'begin': r'(?<=\[|\{|,|;|=|\+|-|\*|/|\||:|<|>|~|%|\^|\\|@|`|\\)\s*\(',
             'patterns':
             [
                 {'include': '$self'}
@@ -526,143 +545,62 @@ syntax = {
             },
         },
 
-#-- CLASS ---------------------------------------------------------------------#
-        'class_entity_name':
+#-- NUMBERS -------------------------------------------------------------------#
+        # (all in one regex, as are operators, since that's faster than one for each of them)
+        'numbers':
         {
-            'contentName': 'entity.name.type.class.{SCOPE}',
-            'begin': r'(?=[a-zA-Z_]\w*)',
-            'patterns':
-            [
-                {'include': '#entity_name_class'}
-            ],
-            # (not past the end of the line, where a class variant of a union ends: class Name)
-            'end': r'(?!\w)[ \t\r\f\v]*(\bfrom\b)?',
-            'endCaptures':
+            'match':
+            (
+                r'(?<![\w.])(?:'
+                r'(0[bB][01_]+)|'
+                r'(0[xX][\h_]+)|'
+                r'(0[oO][0-7_]+)|'
+                # 1.  1.0  1.e10  1.1e6  1.1E6  1.1e+6  1.1E+6  1.1e-6  1.1E-6
+                r'(\d[\d_]*\.(?!\.)(?:\d[\d_]*)?(?:[eE⏨][+-]?\d[\d_]*)?[iIjJ]?(?!\w))|'
+                # 1e6  1E6  1e+6  1E+6  1e-6  1E-6
+                r'(\d[\d_]*[eE⏨][+-]?\d[\d_]*[iIjJ]?)|'
+                r'(\d[\d_]*[iIjJ]?)|'
+                # .001  .1e6  .1E6  .1e+6  .1E+6  .1e-6  .1E-6
+                r'(\.\d[\d_]*(?:[eE⏨][+-]?\d[\d_]*)?[iIjJ]?(?!\.))'
+                r')'
+            ),
+            'captures':
             {
-                1: {'name': 'storage.type.class.{SCOPE}'}
-            }
-        },
-        'class_inheritance':
-        {
-            'contentName': 'meta.class.inheritance.{SCOPE}',
-            'begin': r'\(',
-            'patterns':
-            [
-                {
-                    'contentName': 'entity.other.inherited-class.{SCOPE}',
-                    'begin': r'(?<=\(|,)\s*',
-                    'patterns':
-                    [
-                        {'include': '$self'},
-                    ],
-                    'end': r'\s*(?:,|(?=\)))',
-                    'endCaptures':
-                    {
-                        1: {'name': 'punctuation.separator.inheritance.{SCOPE}'}
-                    }
-                }
-            ],
-            'end': r'\)(\s*\bfrom\b)?|\s*(?=:|=|\n|#)',
-            'endCaptures':
-            {
-                1: {'name': 'storage.type.class.{SCOPE}'}
+                1: {'name': 'constant.numeric.integer.binary.{SCOPE}'},
+                2: {'name': 'constant.numeric.integer.hexadecimal.{SCOPE}'},
+                3: {'name': 'constant.numeric.integer.octal.{SCOPE}'},
+                4: {'name': 'constant.numeric.float_and_complex.decimal.pointfloat.{SCOPE}'},
+                5: {'name': 'constant.numeric.float_and_complex.decimal.exponent.{SCOPE}'},
+                6: {'name': 'constant.numeric.integer_and_complex.decimal.{SCOPE}'},
+                7: {'name': 'constant.numeric.float_and_complex.decimal.floatnumber.{SCOPE}'}
             }
         },
 
 
-#-- FUNCTION ------------------------------------------------------------------#
-        'function_entity_name':
+#-- OPERATORS -----------------------------------------------------------------#
+        # (with the longest ones first)
+        'operators':
         {
-            'contentName': 'entity.name.function.{SCOPE}',
-            'begin': r'(?=[a-zA-Z_]\w*)',
-            'patterns':
-            [
-                {'include': '#entity_name_function'}
-            ],
-            'end': r'(?!\w)'
-        },
-        'function_arguments':
-        {
-            'begin': r'\(',
-            'patterns':
-            [
-                # 'Inline' comments
-                {'include': '#comment'},
-                # Keyword arguments
-                {
-                    'begin': r'\b([a-zA-Z_]\w*)\s*(?:\([^)]*\)\s*)?(=|`)',
-                    'beginCaptures':
-                    {
-                        1: {'name': 'variable.parameter.function.{SCOPE}'},
-                        2: {'name': 'keyword.operator.assignment.{SCOPE}'}
-                    },
-                    'patterns':
-                    [
-                        # Keyword assignment
-                        {
-                            'begin': r'(?<=(=|`))\s*',
-                            'beginCaptures':
-                            {
-                                1: {'name': 'keyword.operator.assignment.{SCOPE}'}
-                            },
-                            'patterns':
-                            [
-                                {'include': '$self'}
-                            ],
-                            'end': r'(?=[,\n)])',
-                        },
-                        # Annotation assignment (kwargs) and pattern-matching
-                        {
-                            'begin': r'\s*\b(?=<?:|\+|\w)',
-                            'patterns':
-                            [
-                                {'include': '$self'}
-                            ],
-                            'end': r'(?=(=|`)|[,\n)])',
-                            'endCaptures':
-                            {
-                                1: {'name': 'keyword.operator.assignment.{SCOPE}'}
-                            }
-                        }
-                    ],
-                    'end': r'(?=[,\n)])'
-                },
-                # Positional arguments
-                {
-                    'begin': r'\b([a-zA-Z_]\w*)\s*(?:\([^)]*\)\s*)?',
-                    'beginCaptures':
-                    {
-                        1: {'name': 'variable.parameter.function.{SCOPE}'}
-                    },
-                    'patterns':
-                    [
-                        # Annotation assignment (args) and pattern-matching
-                        {
-                            'begin': r'\s*\b(?=<?:|\+|\w)',
-                            'patterns':
-                            [
-                                {'include': '$self'}
-                            ],
-                            'end': r'(?=[,\n)])',
-                        }
-                    ],
-                    'end': r'(?=[,\n()])'
-                }
-            ],
-            'end': r'(?=\))'
-        },
-        'function_annotation':
-        {
-            'begin': r'\s*(->)\s*',
-            'beginCaptures':
+            'match':
+            (
+                # (checking the first character makes this much faster)
+                r'(?=[-+*/%^~@$|&`:=<>!?.¬≠≤≥⊆⊇⊊⊋↑÷−⁻∧∩∨∪⊻…«»×→⇒↦↤∘])(?:'
+                r'(->|=>|→|⇒)|'
+                r'((?:' + pipes_and_compositions +
+                r'|\*\*|//|<<|>>|::|\?\?|\|\||[-+*/%^~@$|&:]|[↑÷−⁻∧∩∨∪⊻…«»×])=(?!=))|'
+                r'(' + pipes_and_compositions +
+                r'|\*\*|//|<<|>>|::|\?\??|\|\||&:|[-+*/%^~@$|&`]|!+(?!=)|[↑÷−⁻∧∩∨∪⊻…«»×])|'
+                r'(==|!=|<=|>=|<(?!:)|>|¬=|[≠≤≥⊆⊇⊊⊋])|'
+                r'(=|<:))'
+            ),
+            'captures':
             {
-                1: {'name': 'keyword.operator.annotation.assignment.{SCOPE}'}
-            },
-            'patterns':
-            [
-                {'include': '$self'}
-            ],
-            'end': r'(?=\s*[:=])'
+                1: {'name': 'keyword.operator.arrow.{SCOPE}'},
+                2: {'name': 'keyword.operator.assignment.augmented.{SCOPE}'},
+                3: {'name': 'keyword.operator.arithmetic.{SCOPE}'},
+                4: {'name': 'keyword.operator.comparison.{SCOPE}'},
+                5: {'name': 'keyword.operator.value_and_annotation_assignment.{SCOPE}'}
+            }
         },
 
 
@@ -672,7 +610,7 @@ syntax = {
             'name' : 'support.type.exception.{SCOPE}',
             'match':
             (
-                r'\b('
+                r'(?<!(?<!\.)\.)\b('
                 r'(Arithmetic|Buffer|Lookup|Assertion|Attribute|EOF|FloatingPoint|'
                 r'Import|Index|Key|Memory|Name|NotImplemented|OS|Overflow|Reference|'
                 r'Runtime|Syntax|Indentation|Tab|System|Type|UnboundLocal|'
@@ -690,34 +628,10 @@ syntax = {
         },
 
 
-#-- ENTITY --------------------------------------------------------------------#
-        'entity_name_class':
-        {
-            'patterns':
-            [
-                {'include': '#illegal_names'},
-                {'include': '#generic_names'}
-            ]
-        },
-        'entity_name_function':
-        {
-            'patterns':
-            [
-                {'include': '#magic_function_names'},
-                {'include': '#illegal_names'},
-                {'include': '#generic_names'}
-            ]
-        },
-        'generic_names':
-        {
-            'match': r'[a-zA-Z_]\w*'
-        },
-
-
 #-- KEYWORDS ------------------------------------------------------------------#
         'keyword_arguments':
         {
-            'begin': r'\b([a-zA-Z_]\w*)\s*(=)(?!=)',
+            'begin': r'(?<![\w.])([^\W\d]\w*)\s*(=)(?![=>])',
             'beginCaptures':
             {
                 1: {'name': 'variable.parameter.function.{SCOPE}'},
@@ -830,80 +744,6 @@ syntax = {
                     'patterns':
                     [
                         {'include': '#string_patterns'}
-                    ],
-                    'end': r'"|(\n)',
-                    'endCaptures':
-                    {
-                        1: {'name': 'invalid.illegal.unclosed_string.{SCOPE}'}
-                    }
-                },
-            ]
-        },
-        'string_quoted_regex':
-        {
-            'patterns':
-            [
-                # Single BLOCK
-                {
-                    'name' : 'string.quoted.single.block.{SCOPE}',
-                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r")'''",
-                    'beginCaptures':
-                    {
-                        1: {'name': 'storage.type.string.prefix.{SCOPE}'}
-                    },
-                    'patterns':
-                    [
-                        {'include': '#escaped_characters_raw'}
-                    ],
-                    'end': r"'''"
-                },
-
-                # Single LINE
-                {
-                    'name' : 'string.quoted.single.line.{SCOPE}',
-                    'begin': r"([rR][bB]?|[bB][rR])'",
-                    'beginCaptures':
-                    {
-                        1: {'name': 'storage.type.string.prefix.{SCOPE}'}
-                    },
-                    'patterns':
-                    [
-                        {'include': '#escaped_characters_raw'}
-                    ],
-                    'end': r"'|(\n)",
-                    'endCaptures':
-                    {
-                        1: {'name': 'invalid.illegal.unclosed_string.{SCOPE}'}
-                    }
-                },
-
-                # Double BLOCK
-                {
-                    'name' : 'string.quoted.double.block.{SCOPE}',
-                    'begin': r"(" + string_prefixes(["r"], ["b", "d"]) + r')"""',
-                    'beginCaptures':
-                    {
-                        1: {'name': 'storage.type.string.prefix.{SCOPE}'}
-                    },
-                    'patterns':
-                    [
-                        {'include': '#escaped_characters_raw'}
-                    ],
-                    'end': r'"""'
-                },
-
-
-                # Double LINE
-                {
-                    'name' : 'string.quoted.double.line.{SCOPE}',
-                    'begin': r'([rR][bB]?|[bB][rR])"',
-                    'beginCaptures':
-                    {
-                        1: {'name': 'storage.type.string.prefix.{SCOPE}'}
-                    },
-                    'patterns':
-                    [
-                        {'include': '#escaped_characters_raw'}
                     ],
                     'end': r'"|(\n)',
                     'endCaptures':
@@ -1077,9 +917,12 @@ syntax = {
                     'patterns':
                     [
                         {'include': '#string_patterns'},
-                        {'include': '#regular_expressions'},
-                        {'include': '#comment'}
-                    ],
+                        # (a comment in a verbose regular expression)
+                        {
+                            'name' : 'comment.line.hashmark.regex.{SCOPE}',
+                            'match': r'(?:(?<=\s)|^)#(?:(?!\'\'\').)*'
+                        }
+                    ] + regular_expressions(r'(?=\'\'\')'),
                     'end': r"'''"
                 },
 
@@ -1093,9 +936,8 @@ syntax = {
                     },
                     'patterns':
                     [
-                        {'include': '#string_patterns'},
-                        {'include': '#regular_expressions'}
-                    ],
+                        {'include': '#string_patterns'}
+                    ] + regular_expressions(r'(?=[\'\n])'),
                     'end': r"'|(\n)",
                     'endCaptures':
                     {
@@ -1114,9 +956,12 @@ syntax = {
                     'patterns':
                     [
                         {'include': '#string_patterns'},
-                        {'include': '#regular_expressions'},
-                        {'include': '#comment'}
-                    ],
+                        # (a comment in a verbose regular expression)
+                        {
+                            'name' : 'comment.line.hashmark.regex.{SCOPE}',
+                            'match': r'(?:(?<=\s)|^)#(?:(?!""").)*'
+                        }
+                    ] + regular_expressions(r'(?=""")'),
                     'end': r'"""'
                 },
 
@@ -1130,9 +975,8 @@ syntax = {
                     },
                     'patterns':
                     [
-                        {'include': '#string_patterns'},
-                        {'include': '#regular_expressions'}
-                    ],
+                        {'include': '#string_patterns'}
+                    ] + regular_expressions(r'(?=["\n])'),
                     'end': r'"|(\n)',
                     'endCaptures':
                     {
@@ -1605,7 +1449,7 @@ syntax = {
         'escaped_characters_raw':
         {
             'name' : 'constant.character.escaped.raw.special.{SCOPE}',
-            'match': r'\\(\'|")'
+            'match': r'\\(\\|\'|"|\n)'
         },
         'escaped_characters':
         {
@@ -1614,131 +1458,22 @@ syntax = {
             # single-quote | bell   | backspace | formfeed     |
             # line-feed    | return | tab       | vertical-tab | escape char
             'name' : 'constant.character.escaped.special.{SCOPE}',
-            'match': r'\\(x\h{2}|[0-7]{3}|\n|\"|\'|a|b|f|n|r|t|v|\\)'
+            'match': r'\\(x\h{2}|[0-7]{1,3}|\n|\"|\'|a|b|f|n|r|t|v|\\)'
         },
         'escaped_unicode_characters':
         {
             # 16bit hex | 32bit hex | unicodename
             'name' : 'constant.character.escaped.{SCOPE}',
-            'match': r'\\(u\h{4}|U\h{8}|N\{[a-zA-Z\s]+\})'
+            'match': r'\\(u\h{4}|U\h{8}|N\{[^{}\n]+\})'
         },
 
 
 #-- REGEX ---------------------------------------------------------------------#
-        'regular_expressions':
-        {
-            'patterns':
-            [
-                {
-                    # (?=  positive look-ahead)
-                    # (?!  negative look-ahead)
-                    # (?<= positive look-behind)
-                    # (?<! negative look-behind)
-                    # (?:  non-capturing)
-                    # (?P<id> group)
-                    # (?(id/name)yes-pattern|no-pattern)
-                    'name' : 'constant.character.escape.{SCOPE}',
-                    'match': r'(?<=\()\?(=|!|<=|<!|:|P<[a-zA-Z_]\w*?>|'
-                             r'\(([1-9]\d?|[a-zA-Z_]\w*)\))'
-                    # NOTE: the problem of making this to be a begin/end block
-                    #       is that the patterns needs to include the multiline-
-                    #       comments only if the expression is in multline
-                    #       quotes otherwise it should be exclude it...
-                },
-                {
-                    # (?P=this_is_a_group)
-                    'name' : 'keyword.other.group_reference_name.regex.{SCOPE}',
-                    'match': r'\((\?P=)([a-zA-Z_]\w*)\)',
-                    'captures':
-                    {
-                        1: {'name': 'constant.character.escape.{SCOPE}'}
-                    }
-                },
-                {
-                    # \g<this_is_a_group>
-                    'name' : 'keyword.other.group_reference_name.regex.{SCOPE}',
-                    'match': r'(\\g)<([a-zA-Z_]\w*|[1-9]\d*)>',
-                    'captures':
-                    {
-                        1: {'name': 'constant.character.escape.{SCOPE}'}
-                    }
-                },
-                {
-                    'name' : 'keyword.control.anchor.regex.{SCOPE}',
-                    'match': r'\\[bBAZzG]|\^|\$'
-                },
-                {
-                    # \number
-                    'name' : 'keyword.other.group_reference_order.regex.{SCOPE}',
-                    'match': r'\\[1-9]\d*'
-                },
-                {
-                    # {2}, {2,}, {,2}, {2,3}, {2,3}?
-                    'name' : 'keyword.operator.quantifier.regex.{SCOPE}',
-                    'match': r'[?+*][?+]?|\{(\d+,\d+|\d+,|,\d+|\d+)\}\??'
-                },
-                {
-                    'name' : 'keyword.operator.or.regex.{SCOPE}',
-                    'match': r'\|'
-                },
-                {
-                    # (?# comment)
-                    'name' : 'comment.block.regex.{SCOPE}',
-                    'begin': r'\(\?#',
-                    'end'  : r'\)'
-                },
-                {
-                    # flags: a: ASCII-only matching)
-                    #        i: ignore case
-                    #        L: locale dependent
-                    #        m: multi-line
-                    #        s: dot matches all
-                    #        u: unicode
-                    #        x: extended form (verbose)
-                    'name' : 'keyword.other.option_toggle.regex.{SCOPE}',
-                    'match': r'\(\?[aiLmsux]+\)'
-                },
-                {
-                    'include': '#regular_expressions_escaped_characters'
-                },
-                {
-                    'include': '#regular_expressions_character_classes'
-                },
-                {
-                    'name' : 'keyword.operator.group.regex.{SCOPE}',
-                    'match': r'[()]'
-                }
-            ]
-        },
         'regular_expressions_character_classes':
         {
-            'patterns':
-            [
-                {
-                    # \w, \W, \s, \S, \d, \D, .
-                    'name' : 'constant.character.character_class.regex.{SCOPE}',
-                    'match': r'\\[wWsSdD]|\.'
-                },
-                {
-                    # [set of characters]
-                    'name' : 'constant.other.character_class.set.regex.{SCOPE}',
-                    'begin': r'\[(\^)?(\](?=.*\]))?',
-                    'beginCaptures':
-                    {
-                        1: {'name': 'keyword.operator.negation.regex.{SCOPE}'}
-                    },
-                    'patterns':
-                    [
-                        {
-                            'name' : 'constant.character.escaped.special.regex.except.{SCOPE}',
-                            'match': r'\[|\\\\|\\\]'
-                        },
-                        {'include': '#regular_expressions_character_classes'},
-                        {'include': '#regular_expressions_escaped_characters'}
-                    ],
-                    'end': r'\]'
-                }
-            ]
+            # \w, \W, \s, \S, \d, \D, .
+            'name' : 'constant.character.character_class.regex.{SCOPE}',
+            'match': r'\\[wWsSdD]|\.'
         },
         'regular_expressions_escaped_characters':
         {
@@ -1984,13 +1719,14 @@ syntax = {
             'patterns':
             [
                 {
-                    'name' : 'meta.self.{SCOPE}',
+                    # (code rather than text, which is what editors take meta.embedded and meta.interpolation to mean)
+                    'name' : 'meta.embedded.expression.fstring.{SCOPE} meta.interpolation.{SCOPE}',
                     'begin': r'(?<={)',
                     'patterns':
                     [
                         {'include': '$self'},
                     ],
-                    'end': r'(?=!|:|})'
+                    'end': r'(?=!(?!=)|:|})'
                 }
             ]
         },
