@@ -252,9 +252,138 @@ def test_cli_format(tmp_path):
     code, out, err = run_cli("format", str(tmp_path))
     assert "formatted " + str(notebook) in out and "left cell 2 as it was" in err, (out, err)
     assert notebook.read_text() == contents % "%time x\\nx = 1"
-    # (the other commands are only for files, rather than taking a notebook's JSON for Coconut code)
-    code, out, err = run_cli("check", str(notebook))
-    assert code == 2 and "only the 'format' command works on notebooks" in err, (out, err)
+
+
+def write_notebook(path, cells, language="coconut"):
+    """Write a notebook file, given the source of each of its cells, or ("markdown", source)."""
+    cells = [cell if isinstance(cell, tuple) else ("code", cell) for cell in cells]
+    path.write_text(json.dumps({
+        "cells": [{"cell_type": cell_type, "metadata": {}, "source": source.splitlines(True)} for cell_type, source in cells],
+        "metadata": {"kernelspec": {"language": language}}, "nbformat": 4, "nbformat_minor": 5,
+    }))
+
+
+def places(out):
+    """The places and severities that check shows, without the messages, which depend on the version of Coconut."""
+    return [re.match(r"(.*?:\d+:\d+: \w+)", line).group(1) for line in out.splitlines()]
+
+
+def test_cli_notebooks(tmp_path, capsys, monkeypatch):
+    from coconut_ls.cli import main
+    monkeypatch.chdir(tmp_path)
+
+    def run(*args):
+        code = main(list(args))
+        out, err = capsys.readouterr()
+        return code, out, err
+
+    # (all of the cells count in the numbers of cells, as in the formatter)
+    write_notebook(tmp_path / "a.ipynb", [
+        ("markdown", "# Shapes"),
+        "%matplotlib inline\ndata Circle(r)",
+        "def area(shape: Circle) = 3 * shape.r ** 2",
+        "import os\narea(Circle(1))",
+        "%%bash\necho area",
+        "%time area(nowhere)",
+        "x = 1\ny = = 5",
+        "z = nowhere2\nz2 = 1",
+        "%prun -s cumtime -l 3 nowhere3 |> area",
+        "%debug nowhere4 |> area",
+    ])
+    code, out, err = run("check", "a.ipynb")
+    assert code == 1
+    assert places(out) == [
+        "a.ipynb:cell 6:1:12: warning", "a.ipynb:cell 7:2:5: error", "a.ipynb:cell 8:1:5: warning",
+        "a.ipynb:cell 9:1:23: warning", "a.ipynb:cell 10:1:8: warning",
+    ], out
+    diag = json.loads(run("check", "a.ipynb", "--json")[1])["diagnostics"][2]
+    assert (diag["file"], diag["cell"], diag["line"], diag["column"]) == ("a.ipynb", 8, 1, 5)
+    # the project's configuration doesn't apply to notebooks, but options do
+    (tmp_path / "pyproject.toml").write_text("[tool.coconut]\nstrict = true\n")
+    write_notebook(tmp_path / "b.ipynb", ["f = lambda x: x"])
+    assert run("check", "b.ipynb")[:2] == (0, "")
+    assert "b.ipynb:cell 1:1:5: " in run("check", "b.ipynb", "--strict")[1]
+
+    # the notebooks in a directory are only checked if they have Coconut in them
+    write_notebook(tmp_path / "python.ipynb", ["x = = 1"], language="python")
+    write_notebook(tmp_path / "magic.ipynb", ["x = 1", "%%coconut\nx |> = 2"], language="python")
+    (tmp_path / "empty.ipynb").write_text("")
+    code, out, err = run("check", ".", "--json")
+    assert code == 1
+    assert json.loads(out)["files_checked"] == 3
+    assert set((os.path.basename(diag["file"]), diag["cell"]) for diag in json.loads(out)["diagnostics"] if diag["severity"] == "error") == set([("a.ipynb", 7), ("magic.ipynb", 2)])
+    for name in ("python.ipynb", "empty.ipynb"):
+        code, out, err = run("check", name, "-W")
+        assert code == 0 and out.startswith(name + ":1:1: info: there's no Coconut code in this notebook"), out
+    (tmp_path / "broken.ipynb").write_text('{"coconut": ')
+    code, out, err = run("check", "broken.ipynb")
+    assert code == 1 and out.startswith("broken.ipynb:1:1: error: broken.ipynb isn't a notebook, since it isn't valid JSON"), out
+    assert run("symbols", "broken.ipynb")[0] == 2
+    (tmp_path / "broken.ipynb").unlink()
+
+    # the other commands
+    path = str(tmp_path / "a.ipynb")
+    assert run("definition", "a.ipynb", "2", "1", "--cell", "4")[:2] == (0, path + ":cell 3:1:5: def area(shape: Circle) = 3 * shape.r ** 2\n")
+    code, out, err = run("references", "a.ipynb", "2", "6", "--cell", "2", "--json")
+    assert json.loads(out) == [
+        {"file": path, "cell": cell, "line": line, "column": column, "end_column": column + 6}
+        for cell, line, column in ((2, 2, 6), (3, 1, 17), (4, 2, 6))
+    ], out
+    for args, message in (
+        (("a.ipynb", "1", "1"), "need the number of the cell"),
+        (("a.ipynb", "1", "1", "--cell", "1"), "no Coconut code in that cell"),
+        (("a.ipynb", "1", "1", "--cell", "5"), "no Coconut code in that cell"),
+        (("a.ipynb", "1", "1", "--cell", "2"), "isn't Coconut code"),
+        (("a.ipynb", "5", "1", "--cell", "2"), "no such line"),
+        (("a.coco", "1", "1"), "a.coco"),
+    ):
+        code, out, err = run("definition", *args)
+        assert code == 2 and message in err, (args, err)
+    code, out, err = run("symbols", "a.ipynb")
+    assert out.splitlines()[:2] == ["cell 2:2:6: data Circle", "cell 3:1:5: function area"], out
+    assert run("compile", "a.ipynb")[:2] == (1, "")
+    code, out, err = run("compile", "b.ipynb")
+    assert code == 0 and re.search(r"(?m)^f = lambda x: x  # ?1 \(line in cell 1\)$", out), out
+
+
+def test_cli_errors(tmp_path):
+    # what doesn't compile isn't replaced by something that does
+    path = tmp_path / "bad.coco"
+    path.write_text("x = 1\ny = = 2\n")
+    code, out, err = run_cli("compile", str(path))
+    assert (code, out) == (1, "") and "bad.coco:2:5: error: " in err, (out, err)
+    code, out, err = run_cli("symbols", str(tmp_path / "missing.coco"))
+    assert code == 2 and "missing.coco" in err and "Traceback" not in err, err
+
+
+@pytest.mark.parametrize("checker", ["pyright", "mypy"])
+def test_cli_check_notebook_types(tmp_path, checker):
+    # a cell with an error in it doesn't keep the others from being type checked
+    pytest.importorskip(checker)
+    path = tmp_path / "typed.ipynb"
+    write_notebook(path, [("markdown", "Types"), "def f(x: int) -> int = x", "y = = 1", "%time f(1)\n%time f('a')", "import asyncio\nawait asyncio.sleep(1)\nf"])
+    code, out, err = run_cli("check", str(path), "--" + checker, "--json")
+    diags = json.loads(out)["diagnostics"]
+    assert [(diag["cell"], diag["line"], diag["source"]) for diag in diags] == [(3, 1, "coconut"), (4, 2, checker)], out + err
+
+
+def test_mcp_notebook(mcp, tmp_path):
+    path = tmp_path / "a.ipynb"
+    write_notebook(path, [("markdown", "Adding"), "def add(x, y) = x + y", "add(1, 2)", "x = = 5"])
+    write_notebook(tmp_path / "python.ipynb", ["x = = 5"], language="python")
+    for checked in (path, tmp_path):
+        text, err = tool(mcp, "coconut_check", path=str(checked))
+        assert not err and text.startswith("Checked 1 file: 1 error, 0 warnings.") and "a.ipynb:cell 4:1:5: error: " in text, text
+    text, err = tool(mcp, "coconut_check", path=str(tmp_path / "python.ipynb"))
+    assert "no Coconut code" in text, text
+    text, err = tool(mcp, "coconut_definition", path=str(path), cell=3, line=1, column=1)
+    assert not err and text.endswith("a.ipynb:cell 2:1:5: def add(x, y) = x + y"), text
+    text, err = tool(mcp, "coconut_definition", path=str(path), line=1, column=1)
+    assert err and "number of the cell" in text, text
+    text, err = tool(mcp, "coconut_symbols", path=str(path))
+    assert text.splitlines()[0] == "cell 2:1:5: function add", text
+    text, err = tool(mcp, "coconut_compile", path=str(path))
+    assert err and "a.ipynb:cell 4:1:5: error" in text, text
 
 
 def test_cli_accepts_stdio_flag():

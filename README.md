@@ -105,6 +105,7 @@ The Coconut cells of a notebook are analyzed together, in the order that they're
 - `%magics`, `!commands`, and `obj?` aren't errors, and neither is what's only normal in notebooks, such as `await` outside of a function, imports that aren't used yet, or using a name that a later cell defines.
 - `Coconut: Show Compiled Python` shows the compiled Python for the whole notebook.
 - To format a notebook whenever you save it, turn on `notebook.formatOnSave.enabled`.
+- The [commands](#command-line) and MCP tools work on notebooks too, e.g. to check one for errors in CI.
 - In a notebook that uses a Python kernel, `%%coconut` cells (after `%load_ext coconut`) get all of this too once you set their language to Coconut, at the bottom right of the cell.
 
 This needs either the bundled language server, which is the default with Coconut 3.4.0 and older, or a version of Coconut whose own one supports notebooks (see [below](#which-language-server-runs)).
@@ -173,6 +174,13 @@ python3 server/coconut_language_server.py symbols file.coco
 python3 server/coconut_language_server.py missing-cases src/      # what match blocks and case defs don't handle, and the cases to add
 python3 server/coconut_language_server.py format src/ --check      # list files that would be reformatted (without --check: reformat them)
 python3 server/coconut_language_server.py docs "|>"
+```
+
+The commands that take files also work on Jupyter notebooks, including the ones in directories. Positions in a notebook are in a cell, as in `notebook.ipynb:cell 3:2:5` for line 2, column 5 of the third cell (counting all of its cells):
+
+```bash
+python3 server/coconut_language_server.py check notebook.ipynb --pyright
+python3 server/coconut_language_server.py definition notebook.ipynb 2 5 --cell 3
 ```
 
 ### Other editors

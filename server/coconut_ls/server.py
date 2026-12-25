@@ -19,7 +19,7 @@ from .folding import folding_ranges, merged_folds, selection_range
 from .hints import HintFinder
 from .imports import remove_import
 from .intel import ANALYSIS_LOCK, Analyzer, coconut_source_for, jedi_available
-from .notebook import Cell, Layout, cell_diagnostics, combine, compile_cells, shifted
+from .notebook import Cell, Layout, cell_diagnostics, combine, compile_cells, notebook_diagnostics, shifted
 from .protocol import (
     INVALID_PARAMS,
     METHOD_NOT_FOUND,
@@ -728,9 +728,7 @@ class CoconutLanguageServer(object):
             log("compile failed:", err)
             result = {"compiled": None, "diagnostics": []}
         good_compiled = result.get("compiled")
-        diagnostics = result.get("diagnostics", [])
-        if layout is not None:
-            diagnostics = [errors[i] for i in sorted(errors)] + (cell_diagnostics(layout, diagnostics, errors) if errors or good_compiled is not None else shifted(diagnostics, 1))
+        diagnostics = notebook_diagnostics(layout, result, errors) if layout is not None else result.get("diagnostics", [])
         slow = time.time() - started > REPAIR_TIME_BUDGET / 2
         if layout is None and good_compiled is None and not result.get("fatal") and not (slow and doc.good is not None):
             good_text, good_compiled = self.repaired_compile(text, result.get("diagnostics", []), settings)
