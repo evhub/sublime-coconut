@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.12.0
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev59 on.)
+
+- The language server's commands (`check`, `definition`, `symbols`, `missing-cases`, and so on) and its MCP tools work on Jupyter notebooks, including the ones in directories. Before, only `format` did. Positions are in a cell, as in `notebook.ipynb:cell 3:2:5`, or `--cell 3` for the commands that take one.
+- The code after `%prun` and `%debug` in a notebook gets errors, completion, and so on, as the code after `%time` and `%timeit` already did.
+- Clearer explanations of some type checking errors: using what's lazy but isn't an iterator, such as a lazy list, as an `Iterator`; using `+`, `*`, and other operators on a `T[]`; and typed methods such as `__iter__` or `__lt__` in a `data` type or union that don't match the ones it gets from `tuple`, which mypy used to report many times for a union.
+- The `compile` command shows a file's errors and exits with code 1 if it has any, rather than showing the compiled code without the lines that have errors.
+- `missing-cases` and the other commands no longer leave out results when the computer is busy.
+
 ## 2.11.0
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev55 on.)
