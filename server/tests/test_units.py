@@ -8,6 +8,7 @@ import pytest
 
 from coconut_ls import docs
 from coconut_ls.compiler import compile_coconut, repair_source
+from coconut_ls.scopes import FileScopes
 from coconut_ls.sourcemap import CompiledDocument, LineDiff, blank_strings_and_comments, word_occurrences
 from coconut_ls.uris import path_to_uri, uri_to_path
 
@@ -115,9 +116,11 @@ def test_docs():
     # (type is only a keyword where what's after it couldn't come after a name)
     for type_expr in ("type int?", "type (int; str)", "type (int) -> str", "type 'T'", "type None", ":type (+)"):
         type_line = "x = cast(" + type_expr + ", y)"
+        assert not any(use.name == "type" for uses in FileScopes(type_line).uses.values() for use in uses), type_line
         assert docs.keyword_entry(type_line, type_line.index("type"), type_line.index("type") + 4) == "type", type_line
     for type_call in ("type(y)", "type (y)", "type [y]", "type if y else z", "type is y", "type, y", "type", "y.type", "y[:type(z)]"):
         type_line = "x = cast(" + type_call + ")"
+        assert any(use.name == "type" for uses in FileScopes(type_line).uses.values() for use in uses), type_line
         assert docs.keyword_entry(type_line, type_line.index("type"), type_line.index("type") + 4) is None, type_line
     assert docs.lookup("union")["url"].endswith("#union")
     assert docs.lookup("case data")["url"].endswith("#case-data-deprecated")
@@ -426,10 +429,35 @@ TUPLE_TYPE_MESSAGES = [
 ]
 
 
+# what type checkers say about a data type's own methods, and what it's shown as
+DATA_METHOD_TYPECHECK_MESSAGES = [
+    (
+        'Method "__iter__" overrides class "tuple" in an incompatible manner\n  Return type mismatch: base method returns type "Iterator[int]", override returns type "str"',
+        'Method "__iter__" overrides class "tuple" in an incompatible manner'
+        ' (data types are tuples, so to override tuple\'s __iter__, write the type that it returns as "Iterator[...]", or leave it out)'
+        '\n  Return type mismatch: base method returns type "Iterator[int]", override returns type "str"',
+    ),
+    (
+        'Return type "str" of "__len__" incompatible with return type "int" in supertype "builtins.tuple"',
+        'Return type "str" of "__len__" incompatible with return type "int" in supertype "builtins.tuple"',
+    ),
+    (
+        'Method "__contains__" overrides class "contains" in an incompatible manner\n  Return type mismatch: base method returns type "bool", override returns type "str"',
+        'Method "__contains__" overrides class "tuple" in an incompatible manner'
+        " (data types are tuples, so to override one of tuple's methods, leave out the types that don't match its)"
+        '\n  Return type mismatch: base method returns type "bool", override returns type "str"',
+    ),
+    (
+        '"data_fields_of[tuple[int, str]]" is not assignable to "int"',
+        '"tuple[int, str]" is not assignable to "int"',
+    ),
+]
+
+
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
@@ -617,5 +645,6 @@ def test_typecheck_messages_match_coconut():
         + (UNION_TYPECHECK_MESSAGES if coconut_has_union() else [])
         + (NEWER_TYPECHECK_MESSAGES + TUPLE_TYPE_MESSAGES if has_newer_messages else [])
         + (SECTION_TYPECHECK_MESSAGES if hasattr(coconut_messages, "CopiedErrors") else [])
+        + (DATA_METHOD_TYPECHECK_MESSAGES if hasattr(coconut_messages, "tuple_method_hints") else [])
     ):
         assert clean_message(message) == coconut_messages.clean_message(message), message

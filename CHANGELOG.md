@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.12.2
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev60 on.)
+
+- When type checking says that a `data` type's own `__iter__` or `__len__` doesn't match the one it gets from `tuple`, the message says what to do about it.
+- `type` isn't highlighted as the built-in in `type (int; str)` or `:type (...)`, which are type expressions.
+
 ## 2.12.1
 
 Many fixes to the syntax highlighting, in both VS Code and Sublime Text (which also apply before the language server has started, and in Markdown):
