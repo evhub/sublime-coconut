@@ -1288,6 +1288,19 @@ ATTRIBUTE_COMPLETION = textwrap.dedent('''\
 ''')
 
 
+def test_tuple_attribute_completion(client, project):
+    # a data type's own fields and methods come before the ones it only has since it's a tuple, which jedi gives
+    text = "data Point(x: int, y: int = 0):\n    def total(self) -> int = self.x + self.y\nafter = Point(1)"
+    uri = client.open(os.path.join(project, "tuples.coco"), text)
+    client.diagnostics(uri)
+    client.change(uri, text + ".", 2)
+    result = client.request("textDocument/completion", {"textDocument": td(uri), "position": {"line": 2, "character": len("after = Point(1).")}})
+    shown = [item["label"] for item in sorted(result["items"], key=lambda item: item["sortText"])]
+    assert {"x", "y", "total"} <= set(shown)
+    if jedi_available():
+        assert max(shown.index(name) for name in ("x", "y", "total")) < min(shown.index(name) for name in ("count", "index")), shown
+
+
 def test_attribute_completion(client, project):
     # what's after a dot, once there's nothing there yet, wherever in a statement that is
     uri = client.open(os.path.join(project, "attributes.coco"), ATTRIBUTE_COMPLETION.replace("¦", ""))
@@ -1500,6 +1513,68 @@ def test_cross_module_intelligence(client, project):
     result = client.request("textDocument/definition", {"textDocument": td(uri), "position": {"line": 3, "character": 2}})
     assert result and result[0]["uri"].endswith("helpers.coco")
     assert result[0]["range"]["start"] == {"line": 0, "character": 4}
+
+
+def test_completion_before_imports_are_compiled(tmp_path):
+    pytest.importorskip("jedi")
+    from coconut_ls.overlay import Overlay
+    write_files(tmp_path, {"proj/helpers.coco": HELPERS})
+    path, text = str(tmp_path / "proj" / "main.coco"), "import helpers\nhelpers.tr\n"
+    overlay = Overlay(lambda text: "def triple(x):\n    return x * 3\n", str(tmp_path / "mirror"))
+
+    def completions():
+        analyzer = Analyzer(path, text, workspace_roots=[str(tmp_path / "proj")], overlay=overlay)
+        return [item["label"] for item in analyzer.completions(1, len("helpers.tr"))]
+
+    # (this is what the server does when something's completed as soon as a new project is opened)
+    completions()
+    overlay.prepare(path, text, [str(tmp_path / "proj")])
+    assert completions() == ["triple"]
+
+
+def test_module_completion(tmp_path):
+    write_files(tmp_path, {
+        "shapes/__init__.coco": "from .round import Circle as Round\nfrom .flat import *\nimport os\nunit = 1\n",
+        "shapes/round.coco": "import sys\ndata Circle(r)\n",
+        "shapes/flat.coco": "from .round import Circle\n\ndef square(x) = x\ndef _hidden() = 1\nclass Flat\noperator ++\ndef (x) ++ (y) = x\n",
+    })
+
+    def completions(text):
+        analyzer = Analyzer(str(tmp_path / "main.coco"), text, workspace_roots=[str(tmp_path)])
+        return dict((item["label"], item["kind"]) for item in analyzer.completions(text.count("\n"), len(text.split("\n")[-1])))
+
+    # (these files haven't been compiled, so only their source has them)
+    assert completions("import shapes.flat as flat\nflat.") == {"square": 3, "_hidden": 3, "Flat": 7}
+    assert completions("from shapes import flat\nprint(flat.s") == {"square": 3}
+    # a package also has what it imports
+    found = completions("import shapes\nshapes.")
+    assert {"Round": 6, "square": 3, "Flat": 7, "unit": 6}.items() <= found.items() and "_hidden" not in found and "Circle" not in found, found
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="needs POSIX permissions")
+def test_overlay_dir(tmp_path, monkeypatch):
+    from coconut_ls import overlay
+    monkeypatch.setattr(overlay.sys, "platform", "linux")
+    monkeypatch.setattr(overlay.tempfile, "mkdtemp", lambda prefix: "temporary")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "caches"))
+    mirror = tmp_path / "caches" / "coconut-language-server" / "mirror"
+    old_umask = os.umask(0o002)
+    try:
+        # the same directory every time, even if new directories can be written to by the user's group
+        for _ in range(2):
+            assert overlay.default_base_dir() == str(mirror)
+            assert not mirror.stat().st_mode & 0o077 and not mirror.parent.stat().st_mode & 0o077
+        mirror.parent.chmod(0o775)
+        assert overlay.default_base_dir() == str(mirror)
+        # but never one that others could have put something in
+        mirror.chmod(0o777)
+        assert overlay.default_base_dir() == "temporary"
+        monkeypatch.setenv("XDG_CACHE_HOME", "relative")
+        monkeypatch.chdir(tmp_path)
+        assert overlay.default_base_dir() == "temporary"
+        assert not (tmp_path / "relative").exists()
+    finally:
+        os.umask(old_umask)
 
 
 @pytest.mark.parametrize("where", [".venv", "setting"])
@@ -2304,6 +2379,9 @@ def test_implementations_in_other_files(tmp_path):
         "c.coco": "def make():\n    from all_names import Sq\n    data C(x) from Sq:\n        def area(self) = 3\n    C(1)\n",
         "d.coco": "if True: from shapes import Shape as D0\nclass D(D0[int], metaclass=type):\n    x = 1\n",
         "e.coco": "from shapes import operator ++, Shape as Sh\n\nclass E(Sh)\n",
+        "aliases.coco": "import names as n\nAlias = n.Shape  # another name\nAlias2 = Alias\n",
+        "f.coco": "from aliases import Alias2 as F0\nclass F(F0): pass\n",
+        "g.coco": "import aliases\ndata G(x) from aliases.Alias\n",
     }
     files.update(("uses_{i}.coco".format(i=i), uses) for i in range(3))
     write_files(tmp_path, files)
@@ -2313,12 +2391,12 @@ def test_implementations_in_other_files(tmp_path):
         locations = analyzer.implementations(line, files["shapes.coco"].split("\n")[line].index(name))
         return sorted((os.path.basename(loc[0]), loc[1]) for loc in locations)
 
-    assert found(0, "Shape") == [("a.coco", 2), ("b.coco", 2), ("c.coco", 2), ("d.coco", 1), ("e.coco", 2), ("shapes.coco", 2)]
+    assert found(0, "Shape") == [("a.coco", 2), ("b.coco", 2), ("c.coco", 2), ("d.coco", 1), ("e.coco", 2), ("f.coco", 1), ("g.coco", 1), ("shapes.coco", 2)]
     assert found(1, "area") == [("b.coco", 5), ("c.coco", 3), ("shapes.coco", 3)]
     # (going through everything in all of the files that only use a class would take a long time in a big project)
     assert not any(os.path.basename(path).startswith("uses_") for path in analyzer.files.scopes)
     references = analyzer.references(0, len("class "), everywhere=True)
-    assert set(os.path.basename(loc[0]) for loc in references) == set(files) - {"c.coco", "all_names.coco"}
+    assert set(os.path.basename(loc[0]) for loc in references) == set(files) - {"c.coco", "all_names.coco", "f.coco", "g.coco"}
 
 
 def test_goto_attributes_in_patterns(tmp_path):

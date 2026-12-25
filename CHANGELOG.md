@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.10.1
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev54 on.)
+
+- Fixed completion after the name of one of the project's own modules, as in `helpers.`, sometimes not suggesting anything until the language server restarted, the first time that a project was opened. What's in such modules now comes from their source, so it's also suggested before they've been compiled (and without jedi).
+- Completion after a dot suggests a data type's own fields and methods before the ones that it only has since it's a tuple, such as `count` and `index`.
+- Going to the implementations of a class also finds the ones that inherit from another name for it that's defined in another file, as in `Alias = shapes.Shape`.
+- What the language server compiles the files that a file imports to is kept in the same folder every time on systems where new folders can be written to by the user's group, rather than in a new temporary one.
+
 ## 2.10.0
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev52 on.)
