@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.12.3
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev67 on.)
+
+- The first hover, completion, or signature help in a file is much faster (for example, 0.1 instead of 1 second in a file with 500 lines), since what it needs is now read ahead of time in the background. So is completion while typing in large files.
+- Errors show up sooner after typing, most of all in large files and notebooks, and requests that the editor has cancelled aren't handled anymore.
+- Finding references in a large workspace is faster, and completion keeps working while it's going on.
+- The server gives back memory that it hasn't used for a few minutes, removes what it keeps on disk for workspaces and files that are gone, and exits right away, which could take 5 seconds.
+- Find references doesn't fail anymore on a keyword argument in a call to a parameter with a function type.
+- Clearer type checking messages: for methods that other languages have (such as `.map` on a list or `.len()`), for passing something lazy (such as what `map` gives) where a sequence is needed, for `()` as a type, and for what `fmap` gives for async iterables.
+
 ## 2.12.2
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev60 on.)

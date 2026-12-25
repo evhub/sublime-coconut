@@ -236,6 +236,24 @@ def _unavailable_error(err):
     return coconut_unavailable_message(dict(coconut_install_info(err), python_executable=sys.executable, coconut_error=_error_str(err)))
 
 
+def compiler_key():
+    """What compiled code depends on other than the source and the settings (or None if Coconut can't be loaded)."""
+    try:
+        import coconut
+        from coconut.constants import VERSION_STR
+    except Exception:
+        return None
+    directory = os.path.dirname(os.path.abspath(coconut.__file__))
+    changed = 0
+    # (the version stays the same while Coconut itself is being worked on)
+    for part in (directory, os.path.join(directory, "compiler"), os.path.join(directory, "compiler", "templates")):
+        try:
+            changed = max([changed] + [os.stat(os.path.join(part, name)).st_mtime for name in os.listdir(part) if name.endswith((".py", ".py_template"))])
+        except OSError:
+            pass
+    return [VERSION_STR, sys.version, directory, changed]
+
+
 def coconut_info():
     """Information about the Coconut installation available to this interpreter."""
     info = {
@@ -314,20 +332,25 @@ def _setup_accepts(param):
         return False
 
 
-def _setup(settings):
-    global _current_setup
-    from coconut.api import setup
+def compile_options(settings):
+    """Get (target, strict, pure, use_mypy_types), which are all that compiled code depends on the settings for."""
     # when type checking with MyPy, compile types in a form MyPy can check (as coconut --lsp does): e.g. MyPy
     #  doesn't support the infer_variance in the TypeVars that newer Coconut versions compile type parameters
     #  to below Python 3.12 (Coconut's use_mypy_types setup option, which was called infer_variance=False
     #  before; no_infer_variance is the old name of the use_mypy_types setting)
     use_mypy_types = bool(settings.get("mypy") or settings.get("use_mypy_types") or settings.get("no_infer_variance"))
-    key = (str(settings.get("target") or "sys"), bool(settings.get("strict")), bool(settings.get("pure")), use_mypy_types)
+    return (str(settings.get("target") or "sys"), bool(settings.get("strict")), bool(settings.get("pure")), use_mypy_types)
+
+
+def _setup(settings):
+    global _current_setup
+    from coconut.api import setup
+    key = compile_options(settings)
     if key != _current_setup:
         kwargs = dict(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, no_wrap=True, minify=False)
         if key[2] and _setup_accepts("pure"):
             kwargs["pure"] = True
-        if use_mypy_types:
+        if key[3]:
             if _setup_accepts("use_mypy_types"):
                 kwargs["use_mypy_types"] = True
             elif _setup_accepts("infer_variance"):
@@ -830,10 +853,37 @@ def _all_names(compiled):
     return names
 
 
+def fast_checker(tree):
+    """A pyflakes Checker that doesn't go through everything that's defined each time that a name isn't, which it does when there's an
+    import *, as there is in Coconut's header."""
+    import ast
+    from pyflakes import checker
+
+    class FastChecker(checker.Checker):
+        stars_used = False  # whether all of the import *s so far have been marked as used
+
+        def addBinding(self, node, value):
+            if isinstance(value, checker.StarImportation):
+                self.stars_used = False
+            super(FastChecker, self).addBinding(node, value)
+
+        def handleNodeLoad(self, node, *args):
+            is_unknown = (
+                isinstance(node, ast.Name) and node.id != "__class__" and self.scopeStack[0].importStarred
+                and not any(node.id in scope for scope in self.scopeStack)
+            )
+            # (all that's left to do then is to report that it could be from one of the import *s, which isn't shown)
+            if not is_unknown or not self.stars_used:
+                super(FastChecker, self).handleNodeLoad(node, *args)
+                self.stars_used = self.stars_used or is_unknown
+
+    return FastChecker(tree, filename="<coconut>")
+
+
 def lint_compiled(source, compiled):
     """Run pyflakes (if available) over the compiled Python and map its messages back to source."""
     try:
-        from pyflakes import checker
+        import pyflakes.checker  # noqa
     except Exception:
         return []
     import ast
@@ -851,7 +901,7 @@ def lint_compiled(source, compiled):
             tree = ast.parse(checked)
     except SyntaxError:
         return []
-    w = checker.Checker(tree, filename="<coconut>")
+    w = fast_checker(tree)
     doc = CompiledDocument(source, compiled)
     diagnostics = []
     seen = set()

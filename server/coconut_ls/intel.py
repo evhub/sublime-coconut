@@ -10,9 +10,11 @@ import os
 import re
 import sys
 import threading
+import time
 from collections import OrderedDict
 
 from . import docs
+from .overlay import imported_modules
 from .resolve import (
     FUNCTION_ATTRIBUTES,
     Class,
@@ -83,6 +85,19 @@ KIND_PROPERTY = 10
 # how long to look for what to import for a name (in seconds)
 IMPORT_TIME = 1.0
 
+# what uses the built-ins of Python and Coconut, and what jedi goes through the start of compiled code for changes to sys.path with, and
+#  the other modules that those use
+READ_AHEAD_CODES = (
+    "str",
+    "from coconut.__coconut__ import _coconut, fmap\nfmap",
+    "import os\nos.path.dirname",
+    "import sys\nsys.path",
+    "import collections.abc\ncollections.abc.Iterable",
+    "import collections\ncollections.OrderedDict",
+    "from _typeshed import SupportsNext\nSupportsNext",
+    "from typing_extensions import Protocol\nProtocol",
+)
+
 # how far back to look for the call that something is an argument of
 MAX_CALL_LINES = 100
 
@@ -91,6 +106,8 @@ COMPILED_FROM_RE = re.compile(r"^# This file was compiled from (.+?) by the Coco
 
 # a dotted expression immediately before the cursor, e.g. "os.path.jo" or "self."
 DOTTED_EXPR_RE = re.compile(r"((?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]?\w*)$")
+
+
 def _matching_open(text, close_idx):
     """Index of the bracket opening the one at close_idx (scanning backwards), or None."""
     pairs = {")": "(", "]": "[", "}": "{"}
@@ -272,6 +289,33 @@ class Analyzer(object):
 
     def script(self, code):
         return jedi.Script(jedi_friendly(code), path=self.compiled_path, project=self.project())
+
+    def read_ahead(self):
+        """Have jedi read what it needs for almost anything in this document, yielding after each part of it."""
+        if jedi is not None and self.good is not None:
+            self.script(self.good.compiled)
+            yield
+            for code in READ_AHEAD_CODES:
+                self.read_code([code])
+                yield
+
+    def read_imports(self):
+        """Have jedi read what it needs for almost anything, and then each of the modules that this document imports."""
+        if jedi is not None:
+            self.read_code(READ_AHEAD_CODES + tuple(
+                "from " + module + " import " + names[0] + "\n" + names[0] if names else "import " + module
+                for module, names in imported_modules(self.text)
+            ))
+
+    def read_code(self, codes):
+        """Have jedi read what it needs to know what's at the end of each of the given pieces of code."""
+        # (not as the document, whose own code would then all have to be parsed again)
+        path = os.path.join(os.path.dirname(self.compiled_path), "_coconut_read_ahead.py")
+        for code in OrderedDict.fromkeys(codes):
+            try:
+                jedi.Script(code, path=path, project=self.project()).infer()
+            except Exception:  # (such as when it isn't valid Python)
+                pass
 
     def line(self, line):
         return self.lines[line] if 0 <= line < len(self.lines) else ""
@@ -1244,10 +1288,15 @@ _HEADER_IMPORT = "\nfrom coconut.__coconut__ import _coconut"  # (the one before
 _TYPED_DATA_RE = re.compile(r'_coconut\.(?:typing\.)?NamedTuple\("(\w+)", \[(.*)\]\)\)')
 
 
+_LINE_COMMENTS_RE = re.compile(r"[ \t]*#\d+ \(line in Coconut source\)[ \t]*$", re.MULTILINE)
+
+
 def jedi_friendly(code):
     """Rewrite compiled code (without changing its line structure) so jedi understands it better:
     jedi can infer fields of collections.namedtuple classes, but not through Coconut's '_coconut'
-    alias or the functional typing.NamedTuple form used for 'data' types."""
+    alias or the functional typing.NamedTuple form used for 'data' types. The line numbers in comments are left out so that
+    adding or removing a line only changes one place, which is all that jedi then parses again."""
+    code = _LINE_COMMENTS_RE.sub("", code)
     if _HEADER_IMPORT not in code:
         return code
     code = code.replace(_HEADER_IMPORT, "\nimport collections as _coconut_ls_collections; " + _HEADER_IMPORT.lstrip(), 1)
@@ -1258,6 +1307,30 @@ def jedi_friendly(code):
         return '_coconut_ls_collections.namedtuple("{n}", {f}))'.format(n=m.group(1), f=repr(tuple(fields)))
 
     return _TYPED_DATA_RE.sub(typed, code)
+
+
+def forget_parsed(max_age, keep=()):
+    """Have jedi forget the files that it hasn't used for max_age seconds, other than the ones in keep and the ones that come with it, which
+    takes a lot less memory, and get whether there were any. (It writes what it parses to disk, which it can read again a lot faster than it
+    can parse it.)"""
+    forgotten = False
+    if jedi is None:
+        return forgotten
+    try:
+        from parso.cache import parser_cache
+        kept_dir = os.path.join(os.path.dirname(os.path.abspath(jedi.__file__)), "")
+        oldest = time.time() - max_age
+        for items in parser_cache.values():
+            for item in items.values():
+                if not hasattr(item, "coconut_seen"):
+                    # (what's read from disk has when it was last used by whatever wrote it there)
+                    item.coconut_seen, item.last_used = True, time.time()
+            for path in [path for path, item in items.items() if item.last_used < oldest and path is not None and str(path) not in keep and not str(path).startswith(kept_dir)]:
+                del items[path]
+                forgotten = True
+    except Exception:  # (it isn't part of what jedi and parso document)
+        pass
+    return forgotten
 
 
 def escape_docstring(doc):

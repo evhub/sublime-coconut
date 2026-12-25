@@ -7,8 +7,10 @@ Running compilation out of process keeps the language server responsive while Co
 (CPU-bound) parser runs, and lets the server kill and restart a compile that takes too long.
 """
 
+import gc
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -17,11 +19,29 @@ import traceback
 from . import python_module_argv
 
 
+def release_memory():
+    """Give back memory after a lot has been forgotten."""
+    # (memory is only given back in large blocks, and the regexes and names of attributes that Python remembers having used last were made in
+    #  between everything else, so without this, most of it isn't given back)
+    re.purge()
+    clear_caches = getattr(sys, "_clear_internal_caches", None) or getattr(sys, "_clear_type_cache", None)  # (which it replaced in Python 3.13)
+    if clear_caches is not None:
+        clear_caches()
+    gc.collect()
+
+
+def prepare_to_exit():
+    """Keep Python from going through everything there is to give back its memory before exiting, which can take seconds."""
+    if hasattr(gc, "freeze"):  # (which PyPy doesn't have)
+        gc.disable()
+        gc.freeze()
+
+
 def worker_main():
     out = sys.stdout
     sys.stdout = sys.stderr  # anything Coconut prints must not corrupt the protocol
     from . import compiler
-    from .compiler import compile_coconut, coconut_info, format_document, project_settings
+    from .compiler import compile_coconut, coconut_info, compiler_key, format_document, project_settings
     compiler.USE_INCREMENTAL = True
     for line in sys.stdin:
         line = line.strip()
@@ -36,8 +56,14 @@ def worker_main():
                 response["result"] = compile_coconut(params.get("code", ""), params.get("settings"))
             elif method == "info":
                 response["result"] = coconut_info()
+            elif method == "compiler_key":
+                response["result"] = compiler_key()
             elif method == "project_settings":
                 response["result"] = project_settings(params["settings"], params["path"], params["explicit"])
+            elif method == "release_memory":
+                # (Coconut turns off the garbage collector while it's compiling)
+                release_memory()
+                response["result"] = True
             elif method == "format":
                 response["result"] = format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"), params.get("cell"))
             elif method == "warm_up":
@@ -49,10 +75,20 @@ def worker_main():
             response["error"] = traceback.format_exc()
         out.write(json.dumps(response) + "\n")
         out.flush()
+    prepare_to_exit()
 
 
 class CompileTimeout(Exception):
     pass
+
+
+def worker_env():
+    """The environment for processes that have to import this same copy of the language server."""
+    server_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = server_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
 
 
 class WorkerClient(object):
@@ -66,17 +102,13 @@ class WorkerClient(object):
         self.next_id = 0
 
     def _start(self):
-        server_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        env = dict(os.environ)
-        env["PYTHONPATH"] = server_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        env["PYTHONIOENCODING"] = "utf-8"
         self.proc = subprocess.Popen(
             # (not with -m, since the server's working directory, usually the workspace, mustn't be on sys.path)
             python_module_argv(self.python, "coconut_ls.worker", ["-u"]),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=sys.stderr,
-            env=env,
+            env=worker_env(),
             universal_newlines=True,
             encoding="utf-8",
             bufsize=1,
@@ -155,17 +187,19 @@ class InProcessCompiler(object):
     """Same interface as WorkerClient, but compiles in the current process (used by the CLI)."""
 
     def call(self, method, params=None, timeout=None):
-        from .compiler import compile_coconut, coconut_info, format_document, project_settings
+        from .compiler import compile_coconut, coconut_info, compiler_key, format_document, project_settings
         params = params or {}
         if method == "compile":
             return compile_coconut(params.get("code", ""), params.get("settings"))
         if method == "info":
             return coconut_info()
+        if method == "compiler_key":
+            return compiler_key()
         if method == "project_settings":
             return project_settings(params["settings"], params["path"], params["explicit"])
         if method == "format":
             return format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"), params.get("cell"))
-        if method == "warm_up":
+        if method in ("release_memory", "warm_up"):
             return True
         raise RuntimeError("unknown method " + repr(method))
 
