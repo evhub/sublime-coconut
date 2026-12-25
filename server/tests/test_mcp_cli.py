@@ -245,6 +245,16 @@ def test_cli_format(tmp_path):
     broken.write_text("x = (\n")
     code, out, err = run_cli("format", str(broken))
     assert code == 1 and "error" in err
+    # and the Coconut in notebooks
+    notebook = tmp_path / "notebook.ipynb"
+    contents = '{"cells": [{"cell_type": "code", "source": "%s"}, {"cell_type": "code", "source": "x="}], "metadata": {"kernelspec": {"language": "coconut"}}}'
+    notebook.write_text(contents % "%time x\\nx=1")
+    code, out, err = run_cli("format", str(tmp_path))
+    assert "formatted " + str(notebook) in out and "left cell 2 as it was" in err, (out, err)
+    assert notebook.read_text() == contents % "%time x\\nx = 1"
+    # (the other commands are only for files, rather than taking a notebook's JSON for Coconut code)
+    code, out, err = run_cli("check", str(notebook))
+    assert code == 2 and "only the 'format' command works on notebooks" in err, (out, err)
 
 
 def test_cli_accepts_stdio_flag():

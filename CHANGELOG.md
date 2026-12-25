@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.11.0
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev55 on.)
+
+- Jupyter notebooks: the Coconut cells of a notebook get everything that Coconut files do, including errors and warnings, type checking, completion, hover information, go to definition, find references, rename, quick fixes, and formatting. Before, they were only highlighted. The cells are analyzed together, so what one cell defines is known in the others, and an error in one doesn't take anything away from the others. `%magics` and `!commands` aren't errors, and neither is what's normal in notebooks, such as `await` outside of a function or using a name that a later cell defines.
+- Selecting the Coconut kernel in a new notebook, or in one that used another kernel, makes its cells Coconut cells. The Jupyter extension only does that for the languages that it knows about, so they used to stay Python cells.
+- `Coconut: Show Compiled Python` works in notebooks.
+- `Ctrl+Enter` and `Shift+Enter` in a notebook's Coconut cells run them with the notebook's kernel, as in other notebooks, rather than in the Coconut interpreter in the terminal.
+- The `format` command and the `coconut_format` MCP tool also format the Coconut code in notebooks (with a version of Coconut that can). The other commands say that they don't work on notebooks, rather than reading the notebook as if it were Coconut code.
+- `ModuleNotFoundError`, `RecursionError`, `ExceptionGroup`, `EncodingWarning`, `aiter`, `anext`, `__spec__`, and a few other built-ins that Python has added over the years are highlighted.
+
 ## 2.10.1
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev54 on.)

@@ -39,7 +39,7 @@ def worker_main():
             elif method == "project_settings":
                 response["result"] = project_settings(params["settings"], params["path"], params["explicit"])
             elif method == "format":
-                response["result"] = format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"))
+                response["result"] = format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"), params.get("cell"))
             elif method == "warm_up":
                 compile_coconut("x = 1 |> (+)$(1)\n", params.get("settings"))
                 response["result"] = True
@@ -164,7 +164,7 @@ class InProcessCompiler(object):
         if method == "project_settings":
             return project_settings(params["settings"], params["path"], params["explicit"])
         if method == "format":
-            return format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"))
+            return format_document(params.get("code", ""), params.get("path"), params.get("line_ranges"), params.get("cell"))
         if method == "warm_up":
             return True
         raise RuntimeError("unknown method " + repr(method))

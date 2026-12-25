@@ -680,9 +680,10 @@ syntax = {
                 r'Environment|IO|VMS|Windows|BlockingIO|ChildProcess|'
                 r'BrokenPipe|Connection(Aborted|Refused|Reset)?|'
                 r'FileExists|FileNotFound|Interrupted|(Is|Not)ADirectory|'
-                r'Permission|ProcessLookup|Timeout)Error|(User|Deprecation|'
+                r'Permission|ProcessLookup|Timeout|Recursion|ModuleNotFound|ImportCycle|'
+                r'PythonFinalization|_IncompleteInput)Error|(User|Deprecation|'
                 r'PendingDeprecation|Syntax|Runtime|Future|Import|Bytes|'
-                r'Resource)Warning|(Base)?Exception|(Generator|System)Exit|'
+                r'Resource|Unicode|Encoding)Warning|(Base)?Exception(Group)?|(Generator|System)Exit|'
                 r'KeyboardInterrupt|Stop(Async)?Iteration|(Coconut)?Warning|MatchError'
                 r')\b'
             )
@@ -739,7 +740,7 @@ syntax = {
             (
                 r'\b__('
                 r'all|annotations|bases|builtins|class|debug|dict|doc|file|'
-                r'members|metaclass|mro|name|qualname|slots|weakref'
+                r'loader|members|metaclass|mro|name|package|qualname|slots|spec|weakref'
                 r')__\b'
             )
         },

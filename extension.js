@@ -15,15 +15,16 @@ const cells = require("./cells");
 const goto = require("./goto");
 const installation = require("./installation");
 const interpreters = require("./interpreters");
+const notebooks = require("./notebooks");
 const project = require("./project");
 
 const COMPILED_SCHEME = "coconut-compiled";
 const DOCS_URL = "https://coconut.readthedocs.io/en/latest/DOCS.html";
-// the documents that the language server is for
-const DOCUMENT_SELECTOR = [
-    { scheme: "file", language: "coconut" },
-    { scheme: "untitled", language: "coconut" },
-];
+// the documents that the language server is for: files, and the cells of notebooks (as VS Code's API and the language client want them)
+const SCHEMES = ["file", "untitled"];
+const FILE_SELECTOR = SCHEMES.map((scheme) => ({ scheme, language: "coconut" }));
+const DOCUMENT_SELECTOR = [...FILE_SELECTOR, ...SCHEMES.map((scheme) => ({ notebookType: "*", scheme, language: "coconut" }))];
+const CLIENT_SELECTOR = [...FILE_SELECTOR, ...SCHEMES.map((scheme) => ({ notebook: { notebookType: "*", scheme }, language: "coconut" }))];
 
 let client = null;
 let extensionContext = null;
@@ -33,6 +34,9 @@ let outputChannel = null;
 // starts, stops, and restarts of the language client run one at a time, in order
 let restarting = Promise.resolve();
 let clientChanges = 0;  // how many of them haven't finished
+// whether there's been anything to run the language server for (the extension is also there in notebooks without any Coconut in
+// them, for when the Coconut kernel is selected)
+let serverWanted = false;
 // what to say in the status bar about a language server that couldn't be started or keeps crashing: {tooltip, command}
 let serverProblem = null;
 const compiledViews = new vscode.EventEmitter();
@@ -183,9 +187,25 @@ function isTrusted() {
     return vscode.workspace.isTrusted;
 }
 
+// what a document is saved as: the URI of the notebook that it's a cell of, or its own
+function uriOf(document) {
+    return (notebooks.notebookOf(document, vscode.workspace.notebookDocuments) || document).uri;
+}
+
 function activeResource() {
     const editor = vscode.window.activeTextEditor;
-    return editor ? editor.document.uri : undefined;
+    return editor ? uriOf(editor.document) : undefined;
+}
+
+// the Coconut document that's being edited, including a cell that's only selected, or undefined
+function activeDocument() {
+    const editor = vscode.window.activeTextEditor;
+    const notebookEditor = vscode.window.activeNotebookEditor;
+    let document = editor && editor.document;
+    if (!document && notebookEditor && notebookEditor.selection.start < notebookEditor.notebook.cellCount) {
+        document = notebookEditor.notebook.cellAt(notebookEditor.selection.start).document;
+    }
+    return document && document.languageId === "coconut" ? document : undefined;
 }
 
 function log(message) {
@@ -223,6 +243,26 @@ function serverSettings() {
         mypy: cfg.get("languageServer.mypy"),
         compileTimeout: cfg.get("languageServer.compileTimeout"),
     };
+}
+
+// Doesn't let a language server that doesn't support notebooks (Coconut's own from before it did) have their cells, each of which it
+// would take for a file of its own.
+class NotebookSupport {
+    preInitialize(capabilities, documentSelector) {
+        if (!capabilities.notebookDocumentSync) {
+            documentSelector.splice(0, documentSelector.length, ...FILE_SELECTOR);
+        }
+    }
+
+    fillClientCapabilities() {}
+
+    initialize() {}
+
+    getState() {
+        return { kind: "static" };
+    }
+
+    clear() {}
 }
 
 class CoconutLanguageClient extends LanguageClient {
@@ -264,7 +304,7 @@ function serverCrashed() {
 
 async function startClient() {
     serverProblem = null;
-    if (!config().get("languageServer.enabled", true) || !vscode.workspace.isTrusted) {
+    if (!serverWanted || !config().get("languageServer.enabled", true) || !vscode.workspace.isTrusted) {
         updateStatusItem();
         return;
     }
@@ -277,7 +317,9 @@ async function startClient() {
         options: { env: Object.assign({}, process.env, { PYTHONIOENCODING: "utf-8" }) },
     };
     const clientOptions = {
-        documentSelector: DOCUMENT_SELECTOR,
+        documentSelector: [...CLIENT_SELECTOR],
+        // (not, for example, the ones from Git that VS Code opens to compare a notebook with)
+        notebookDocumentOptions: { filterCells: (notebook, found) => (SCHEMES.includes(notebook.uri.scheme) ? found : []) },
         synchronize: { configurationSection: "coconut" },
         middleware: {
             workspace: {
@@ -305,6 +347,7 @@ async function startClient() {
         },
     };
     const newClient = new CoconutLanguageClient("coconut", "Coconut Language Server", serverOptions, clientOptions);
+    newClient.registerFeature(new NotebookSupport());
     const defaultErrorHandler = newClient.createDefaultErrorHandler();
     newClient.onDidChangeState((event) => {
         if (event.newState === State.Stopped) {
@@ -358,6 +401,11 @@ async function startClient() {
             }
         });
     }
+}
+
+// the language client, if it's running a server that's for a document, or null
+function clientFor(document) {
+    return client && (!notebooks.isCell(document) || client.initializeResult.capabilities.notebookDocumentSync) ? client : null;
 }
 
 async function stopClient() {
@@ -446,8 +494,7 @@ function updateStatusItem() {
     if (!statusItem) {
         return;
     }
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.languageId !== "coconut") {
+    if (!activeDocument()) {
         statusItem.hide();
         return;
     }
@@ -507,6 +554,8 @@ function compiledUriFor(sourceUri) {
 
 // compiled view URI -> array mapping each displayed line to its 0-based Coconut source line (or -1)
 const compiledLineMaps = new Map();
+// compiled view URI of a notebook -> {URI of a cell: the line of the notebook's code that it starts at}
+const compiledCellStarts = new Map();
 const LINE_COMMENT_RE = /\s*#(\d+) \(line in Coconut source\)\s*$/;
 let compiledHighlight = null;
 
@@ -533,17 +582,28 @@ class CompiledContentProvider {
             return "# The Coconut language server isn't running" + (vscode.workspace.isTrusted ? "" : ", as this workspace isn't trusted") + ".\n";
         }
         const sourceUri = uri.query;
+        // (all of a notebook is compiled together, so any of its cells will do)
+        const notebook = vscode.workspace.notebookDocuments.find((n) => n.uri.toString() === sourceUri);
+        const cell = notebook && notebook.getCells().find((c) => c.document.languageId === "coconut");
+        if (notebook && !cell) {
+            return "# There aren't any Coconut cells in this notebook.\n";
+        }
         let result;
         try {
-            result = await client.sendRequest("coconut/compiled", { textDocument: { uri: sourceUri } });
+            result = await client.sendRequest("coconut/compiled", { textDocument: { uri: cell ? cell.document.uri.toString() : sourceUri } });
         } catch (err) {  // (it doesn't have it)
             return compileWithCli(uri, sourceUri);
         }
         if (!result || result.compiled === null || result.compiled === undefined) {
             const errors = (result && result.errors || []).map((e) => "#   line " + (e.range.start.line + 1) + ": " + e.message);
-            return "# This file doesn't compile yet:\n" + errors.join("\n") + "\n";
+            return "# This " + (cell ? "notebook" : "file") + " doesn't compile yet" + (errors.length ? ":\n" + errors.join("\n") : ".") + "\n";
         }
-        const prefix = result.upToDate ? [] : ["# NOTE: showing the last successfully compiled version (the current version has errors)."];
+        if (cell) {
+            compiledCellStarts.set(uri.toString(), result.cellStarts || {});
+        }
+        const prefix = result.upToDate ? [] : [cell
+            ? "# NOTE: some cells have errors, and what doesn't compile in them isn't here."
+            : "# NOTE: showing the last successfully compiled version (the current version has errors)."];
         return stripLineComments(uri, prefix, result.compiled);
     }
 }
@@ -581,16 +641,22 @@ async function compileWithCli(uri, sourceUri) {
 let compiledRefreshTimer = null;
 
 async function showCompiledPython() {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.languageId !== "coconut") {
+    const document = activeDocument();
+    if (!document) {
         vscode.window.showInformationMessage("Open a Coconut file to see its compiled Python.");
         return;
     }
-    const sourceLine = editor.selection.active.line;
-    const doc = await vscode.workspace.openTextDocument(compiledUriFor(editor.document.uri));
+    const editor = vscode.window.activeTextEditor;
+    const sourceLine = editor ? editor.selection.active.line : 0;
+    const doc = await vscode.workspace.openTextDocument(compiledUriFor(uriOf(document)));
     await vscode.languages.setTextDocumentLanguage(doc, "python");
     const shown = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true, preview: true });
-    revealCompiledLine(shown, sourceLine);
+    revealCompiledLine(shown, sourceLine + cellStart(shown, document));
+}
+
+// the line that a cell starts at in the code of its notebook that a compiled view was compiled from (0 for a file)
+function cellStart(compiledEditor, document) {
+    return (compiledCellStarts.get(compiledEditor.document.uri.toString()) || {})[document.uri.toString()] || 0;
 }
 
 // scroll the compiled view to (and highlight) the code generated from the given (0-based) source line
@@ -628,10 +694,10 @@ function syncCompiledViews(sourceEditor) {
     if (!sourceEditor || sourceEditor.document.languageId !== "coconut") {
         return;
     }
-    const target = compiledUriFor(sourceEditor.document.uri).toString();
+    const target = compiledUriFor(uriOf(sourceEditor.document)).toString();
     for (const editor of vscode.window.visibleTextEditors) {
         if (editor.document.uri.toString() === target) {
-            revealCompiledLine(editor, sourceEditor.selection.active.line, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+            revealCompiledLine(editor, sourceEditor.selection.active.line + cellStart(editor, sourceEditor.document), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
         }
     }
 }
@@ -678,6 +744,10 @@ async function activeCoconutFile() {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== "coconut") {
         vscode.window.showInformationMessage("Open a Coconut file first.");
+        return null;
+    }
+    if (notebooks.isCell(editor.document)) {
+        vscode.window.showInformationMessage("Notebooks can't be run or compiled as a file. Run their cells with the Coconut kernel instead.");
         return null;
     }
     if (editor.document.isUntitled) {
@@ -928,7 +998,7 @@ class CellCodeLensProvider {
     }
 
     provideCodeLenses(document) {
-        if (!config(document.uri).get("cells.codeLens", true)) {
+        if (notebooks.isCell(document) || !config(document.uri).get("cells.codeLens", true)) {
             return [];
         }
         const lenses = [];
@@ -953,7 +1023,7 @@ let hasCellsTimer = null;
 
 function updateHasCells() {
     const editor = vscode.window.activeTextEditor;
-    const has = !!editor && editor.document.languageId === "coconut"
+    const has = !!editor && editor.document.languageId === "coconut" && !notebooks.isCell(editor.document)
         && documentLines(editor.document).some((line) => cells.isCellMarker(line));
     vscode.commands.executeCommand("setContext", "coconut.hasCells", has);
 }
@@ -1050,6 +1120,15 @@ async function installCoconut() {
 
 // ---------------------------------------------------------------------------------------------
 
+// start the language server if this is the first time that there's something for it
+function startServer() {
+    if (serverWanted) {
+        return restarting;
+    }
+    serverWanted = true;
+    return queueClientChange(startClient);
+}
+
 async function activate(context) {
     extensionContext = context;
     outputChannel = vscode.window.createOutputChannel("Coconut");
@@ -1061,15 +1140,31 @@ async function activate(context) {
     });
     context.subscriptions.push(compiledHighlight);
     const cellCodeLenses = new CellCodeLensProvider();
+    const kernels = new notebooks.KernelTracker();
     context.subscriptions.push(
         outputChannel,
         statusItem,
         vscode.workspace.registerTextDocumentContentProvider(COMPILED_SCHEME, new CompiledContentProvider()),
         vscode.window.onDidChangeActiveTextEditor(() => updateStatusItem()),
+        vscode.window.onDidChangeActiveNotebookEditor(() => updateStatusItem()),
+        vscode.window.onDidChangeNotebookEditorSelection(() => updateStatusItem()),
+        vscode.workspace.onDidOpenTextDocument((document) => {
+            if (document.languageId === "coconut") {
+                startServer();
+            }
+        }),
+        vscode.workspace.onDidOpenNotebookDocument((notebook) => kernels.opened(notebook)),
+        vscode.workspace.onDidChangeNotebookDocument((event) => {
+            if (event.metadata) {
+                for (const cell of kernels.cellsToChange(event.notebook)) {
+                    vscode.languages.setTextDocumentLanguage(cell.document, "coconut").then(undefined, (err) => log("Couldn't change a cell's language: " + err));
+                }
+            }
+        }),
         vscode.window.onDidChangeTextEditorSelection((event) => syncCompiledViews(event.textEditor)),
         vscode.workspace.onDidChangeTextDocument((event) => {
             if (serverKind !== "bundled" && event.document.languageId === "coconut") {
-                const target = compiledUriFor(event.document.uri);
+                const target = compiledUriFor(uriOf(event.document));
                 if (vscode.workspace.textDocuments.some((d) => d.uri.toString() === target.toString())) {
                     clearTimeout(compiledRefreshTimer);
                     compiledRefreshTimer = setTimeout(() => compiledViews.fire(target), 600);
@@ -1091,7 +1186,10 @@ async function activate(context) {
             }
         }),
         vscode.workspace.onDidGrantWorkspaceTrust(() => restartClient()),
-        vscode.commands.registerCommand("coconut.restartLanguageServer", () => (isTrusted() ? restartClient() : undefined)),
+        vscode.commands.registerCommand("coconut.restartLanguageServer", () => {
+            serverWanted = true;
+            return isTrusted() ? restartClient() : undefined;
+        }),
         vscode.commands.registerCommand("coconut.selectInterpreter", selectInterpreter),
         vscode.commands.registerCommand("coconut.showCompiledPython", showCompiledPython),
         vscode.commands.registerCommand("coconut.runFile", runFile),
@@ -1103,7 +1201,7 @@ async function activate(context) {
         vscode.commands.registerCommand("coconut.runCellsBelow", (uri, line) => runCells(uri, line, "below")),
         vscode.commands.registerCommand("coconut.runSelection", runSelection),
         vscode.languages.registerCodeLensProvider({ language: "coconut" }, cellCodeLenses),
-        ...goto.registerWhileStarting(vscode.languages, DOCUMENT_SELECTOR, () => (clientChanges > 0 ? restarting : null), () => client),
+        ...goto.registerWhileStarting(vscode.languages, DOCUMENT_SELECTOR, () => (clientChanges > 0 ? restarting : null), clientFor),
         vscode.window.onDidChangeActiveTextEditor(() => updateHasCells()),
         vscode.workspace.onDidChangeTextDocument((event) => {
             const editor = vscode.window.activeTextEditor;
@@ -1139,9 +1237,12 @@ async function activate(context) {
 
     updateStatusItem();
     updateHasCells();
+    vscode.workspace.notebookDocuments.forEach((notebook) => kernels.opened(notebook));
     // queued like restarts, so a restart requested while this start is in progress (e.g. by the Python extension
     // reporting its interpreter during startup) waits for it instead of leaving two servers running
-    await queueClientChange(startClient);
+    if (vscode.workspace.textDocuments.some((document) => document.languageId === "coconut")) {
+        await startServer();
+    }
     // (for the integration tests, which can't see what's in the status bar otherwise)
     return { status: () => ({ text: statusItem.text, tooltip: statusItem.tooltip }) };
 }

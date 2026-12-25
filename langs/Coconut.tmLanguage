@@ -506,14 +506,14 @@
 		<key>builtin_exceptions</key>
 		<dict>
 			<key>match</key>
-			<string>\b((Arithmetic|Buffer|Lookup|Assertion|Attribute|EOF|FloatingPoint|Import|Index|Key|Memory|Name|NotImplemented|OS|Overflow|Reference|Runtime|Syntax|Indentation|Tab|System|Type|UnboundLocal|Unicode(Encode|Decode|Translate)?|Value|ZeroDivision|Environment|IO|VMS|Windows|BlockingIO|ChildProcess|BrokenPipe|Connection(Aborted|Refused|Reset)?|FileExists|FileNotFound|Interrupted|(Is|Not)ADirectory|Permission|ProcessLookup|Timeout)Error|(User|Deprecation|PendingDeprecation|Syntax|Runtime|Future|Import|Bytes|Resource)Warning|(Base)?Exception|(Generator|System)Exit|KeyboardInterrupt|Stop(Async)?Iteration|(Coconut)?Warning|MatchError)\b</string>
+			<string>\b((Arithmetic|Buffer|Lookup|Assertion|Attribute|EOF|FloatingPoint|Import|Index|Key|Memory|Name|NotImplemented|OS|Overflow|Reference|Runtime|Syntax|Indentation|Tab|System|Type|UnboundLocal|Unicode(Encode|Decode|Translate)?|Value|ZeroDivision|Environment|IO|VMS|Windows|BlockingIO|ChildProcess|BrokenPipe|Connection(Aborted|Refused|Reset)?|FileExists|FileNotFound|Interrupted|(Is|Not)ADirectory|Permission|ProcessLookup|Timeout|Recursion|ModuleNotFound|ImportCycle|PythonFinalization|_IncompleteInput)Error|(User|Deprecation|PendingDeprecation|Syntax|Runtime|Future|Import|Bytes|Resource|Unicode|Encoding)Warning|(Base)?Exception(Group)?|(Generator|System)Exit|KeyboardInterrupt|Stop(Async)?Iteration|(Coconut)?Warning|MatchError)\b</string>
 			<key>name</key>
 			<string>support.type.exception.coconut</string>
 		</dict>
 		<key>builtin_functions</key>
 		<dict>
 			<key>match</key>
-			<string>(?&lt;!(?&lt;!\.)\.)\b(__import__|abs|all|any|ascii|bin|callable|(py_)?chr|compile|delattr|dir|divmod|eval|exec|format|getattr|globals|hasattr|hash|vars|help|(py_)?hex|id|(py_)?input|isinstance|issubclass|iter|len|locals|(py_)?min|next|(py_)?oct|ord|pow|(py_)?print|(py_)?repr|round|setattr|sorted|sum|(py_)?max|reduce|takewhile|dropwhile|tee|makedata|consume|py_raw_input|py_xrange|addpattern|recursive_generator|memoize|fmap|_namedtuple_of|collectby|derive_data_methods|(py_)?breakpoint|override|ident|call|safe_call|all_equal|mapreduce|prepattern|datamaker|reveal_type|reveal_locals)\b</string>
+			<string>(?&lt;!(?&lt;!\.)\.)\b(__((lazy_)?import|build_class)__|abs|all|any|ascii|bin|callable|(py_)?chr|compile|delattr|dir|divmod|eval|exec|format|getattr|globals|hasattr|hash|vars|help|(py_)?hex|id|(py_)?input|isinstance|issubclass|a?iter|len|locals|(py_)?min|a?next|(py_)?oct|ord|pow|(py_)?print|(py_)?repr|round|setattr|sorted|sum|(py_)?max|reduce|takewhile|dropwhile|tee|makedata|consume|py_raw_input|py_xrange|addpattern|recursive_generator|memoize|fmap|_namedtuple_of|collectby|derive_data_methods|(py_)?breakpoint|override|ident|call|safe_call|all_equal|mapreduce|prepattern|datamaker|reveal_type|reveal_locals)\b</string>
 			<key>name</key>
 			<string>support.function.builtin.coconut</string>
 		</dict>
@@ -2252,7 +2252,7 @@
 		<key>magic_variable_names</key>
 		<dict>
 			<key>match</key>
-			<string>\b__(all|annotations|bases|builtins|class|debug|dict|doc|file|members|metaclass|mro|name|qualname|slots|weakref)__\b</string>
+			<string>\b__(all|annotations|bases|builtins|class|debug|dict|doc|file|loader|members|metaclass|mro|name|package|qualname|slots|spec|weakref)__\b</string>
 			<key>name</key>
 			<string>support.variable.magic.coconut</string>
 		</dict>
