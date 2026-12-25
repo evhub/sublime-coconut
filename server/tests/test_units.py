@@ -453,11 +453,39 @@ DATA_METHOD_TYPECHECK_MESSAGES = [
     ),
 ]
 
+# (from Coconut's test_typecheck_messages)
+FOREIGN_TYPECHECK_MESSAGES = [
+    (
+        'Argument of type "map[int]" cannot be assigned to parameter "xs" of type "Sequence[int]" in function "total"\n  "map[int]" is not assignable to "Sequence[int]"',
+        'Argument of type "map[int]" cannot be assigned to parameter "xs" of type "Sequence[int]" in function "total"'
+        ' (this is only iterable, not a sequence, so put it in a list first, as in "... |> list")'
+        '\n  "map[int]" is not assignable to "Sequence[int]"',
+    ),
+    (
+        'Cannot access attribute "append" for class "Sequence[int]"\n  Attribute "append" is unknown',
+        'Cannot access attribute "append" for class "Sequence[int]"'
+        ' (a "int[]" can be any kind of sequence, including ones that can\'t change, so use "list[int]" for a list)'
+        '\n  Attribute "append" is unknown',
+    ),
+    ('Cannot access attribute "map" for class "list[int]"', 'Cannot access attribute "map" for class "list[int]" (use "xs |> map$(f)" instead)'),
+    (
+        '"list[int]" has no attribute "push"; maybe "pop"?  [attr-defined]',
+        '"list[int]" has no attribute "push"; maybe "pop"? (use "xs.append(x)" instead)  [attr-defined]',
+    ),
+    ('Cannot access attribute "map" for class "Box[int]"', 'Cannot access attribute "map" for class "Box[int]"'),
+    (
+        'Generator has incompatible item type "int | list[int]";\nexpected "Iterable[Any]"  [misc]',
+        'Generator has incompatible item type "int | list[int]";\nexpected "Iterable[Any]"'
+        ' (if this is from "::", both sides of it have to be iterable, so to add one item to an iterable, put the item in brackets, as in "[x] :: xs")  [misc]',
+    ),
+]
+EMPTY_TUPLE_TYPE_MESSAGE = 'Expected class but received "tuple[()]"'
+
 
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES + FOREIGN_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
@@ -470,6 +498,9 @@ def test_tuple_type_messages():
     has_empty_tuple_type = coconut_compiles("x: (;) = ()\n")
     for message, cleaned in TUPLE_TYPE_MESSAGES:
         assert clean_message(message) == (cleaned if has_empty_tuple_type else cleaned.replace("(;)", "Tuple[()]")), message
+    # (which is only suggested where it works)
+    empty_tuple_type_hint = ' (if you meant the type of an empty tuple, write "(;)" instead of "()")'
+    assert clean_message(EMPTY_TUPLE_TYPE_MESSAGE) == EMPTY_TUPLE_TYPE_MESSAGE + (empty_tuple_type_hint if has_empty_tuple_type else "")
     assert coconut_compiles("from typing import Tuple\nx: (int; str) = (1, '')\ny: Tuple[()] = ()\n")
 
 
@@ -646,5 +677,6 @@ def test_typecheck_messages_match_coconut():
         + (NEWER_TYPECHECK_MESSAGES + TUPLE_TYPE_MESSAGES if has_newer_messages else [])
         + (SECTION_TYPECHECK_MESSAGES if hasattr(coconut_messages, "CopiedErrors") else [])
         + (DATA_METHOD_TYPECHECK_MESSAGES if hasattr(coconut_messages, "tuple_method_hints") else [])
+        + (FOREIGN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "no_method_regexes") else [])
     ):
         assert clean_message(message) == coconut_messages.clean_message(message), message

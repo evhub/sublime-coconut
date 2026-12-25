@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # (other branches are tested by their pull requests, or by hand with workflow_dispatch)
   push:
+    branches: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:
