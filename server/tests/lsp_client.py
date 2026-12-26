@@ -254,6 +254,12 @@ def coconut_knows_init_files():
     return hasattr(Compiler, "is_init_file")
 
 
+def coconut_explains_keyword_names():
+    """Whether the installed Coconut explains where :matches and :match are Python code that uses a variable with that name."""
+    from coconut.compiler import Compiler
+    return hasattr(Compiler, "misread_matches")
+
+
 def coconut_lists_redefined_builtins():
     """Whether the installed Coconut has the header list the built-ins it imports in files that redefine some of them."""
     from coconut_ls.compiler import compile_coconut

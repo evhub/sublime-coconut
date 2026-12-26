@@ -18,7 +18,7 @@ from coconut_ls.compiler import compile_coconut, lint_compiled
 from coconut_ls.intel import Analyzer, jedi_available
 from coconut_ls.resolve import Cancelled
 from lsp_client import (
-    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_has_case_data,
+    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_explains_keyword_names, coconut_has_case_data,
     coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
 )
 
@@ -152,7 +152,11 @@ def test_syntax_error_diagnostic(client, project):
 @pytest.mark.skipif(not coconut_suggests_fixes(), reason="needs a version of Coconut whose errors and warnings suggest how to fix them")
 def test_suggested_fixes(client, project):
     # quick fixes that make the changes Coconut's errors and warnings suggest
-    for name, text, fixed in (
+    keyword_name_fixes = (
+        ("match_colon_fix.coco", "xs = [1, 2]\nif xs :match [a, b] = xs\n", "xs = [1, 2]\nif xs: :match [a, b] = xs\n"),
+        ("matches_dict_fix.coco", "x = (1, 2)\ny = {x :matches (1, 2)}\n", "x = (1, 2)\ny = {(x matches (1, 2))}\n"),
+    ) if coconut_explains_keyword_names() else ()
+    for name, text, fixed in keyword_name_fixes + (
         ("and_fix.coco", "x = y = 1\nif x && y:\n    pass\n", "x = y = 1\nif x and y:\n    pass\n"),
         ("elif_fix.coco", "x = 1\nif x:\n    pass\nelsif x == 2:\n    pass\n", "x = 1\nif x:\n    pass\nelif x == 2:\n    pass\n"),
         ("true_fix.coco", "x = true\n", "x = True\n"),
@@ -735,6 +739,10 @@ def «makers»(«cars»: ‹Car›[]):
         print(‹mo1›.‹maker:Motor.maker›)
     for «mo2» in ‹cars› |> filter$(.‹wheels›) |> map$(.‹motor›) |> sorted$(key=id) |> list:
         print(‹mo2›.‹maker:Motor.maker›)
+    for «mo3» in ‹cars› |> takewhile$(.‹wheels›) |> fmap$(.‹motor›):
+        print(‹mo3›.‹maker:Motor.maker›)
+    for «car4» in dropwhile(.‹wheels›, ‹cars›):
+        print(‹car4›.‹motor›)
     for «wh1» in map(.‹wheels›[0], ‹cars›) if ‹cars› else ‹cars› |> map$(.‹spares›()[0]):
         print(‹wh1›.‹maker:Wheel.maker›)
     «mos» = ‹cars› |> fmap$(.‹motor›)
@@ -1791,6 +1799,17 @@ def test_type_checking_never_matches(tmp_path, checker):
     text = "from defs import Rect\ndef area(rect: Rect) -> int:\n    match rect:\n        case Rect(w):\n            return w\n        case Rect(w, h):\n            return w * h\n    return 0\n"
     found = check_types(tmp_path, checker, "area.coco", text)
     assert [line for line, _ in found] == [3] and found[0][1].startswith("data pattern 'Rect(...)' never matches"), found
+
+
+@pytest.mark.parametrize("checker", ["pyright", "mypy"])
+def test_type_checking_string_patterns(tmp_path, checker):
+    # sequence patterns for what can only be a string are reported (with versions of Coconut whose stubs let type checkers tell)
+    pytest.importorskip(checker)
+    if not hasattr(pytest.importorskip("coconut.typecheck_messages"), "text_check_regexes"):
+        pytest.skip("needs a version of Coconut whose stubs can tell which sequence patterns are for strings")
+    text = "def size(s: str, xs: list[str]) -> int:\n    match s:\n        case [c] + rest:\n            return len(rest)\n    match xs:\n        case [x] + rest:\n            return len(rest)\n    return 0\n"
+    found = check_types(tmp_path, checker, "size.coco", text)
+    assert [line for line, _ in found] == [2] and found[0][1].startswith("sequence pattern for something of type str, but"), found
 
 
 def test_mypy_unchecked_annotations(tmp_path):
