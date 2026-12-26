@@ -465,7 +465,7 @@
 				</dict>
 			</dict>
 			<key>match</key>
-			<string>^\s*:?(?:((?&lt;=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?for\s+(?!match\b))|(match)(?=\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?:$|\)(?:\s*=(?!=)|\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)))|\s+\[(?:.*\]\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)|[^\]]*$))|(case|then)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]|\s+`[^`]*`.*(?::|\s=\s))|(cases)(?=(?:\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]).*:\s*(?:#.*)?$))</string>
+			<string>^\s*:?(?:((?&lt;=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?(?:for\s+(?!match\b)|with\b\s*(?![\s=.,:)\]])))|(match)(?=\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?:$|\)(?:\s*=(?!=)|\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)))|\s+\[(?:.*\]\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)|[^\]]*$))|(case|then)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]|\s+`[^`]*`.*(?::|\s=\s))|(cases)(?=(?:\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]).*:\s*(?:#.*)?$))</string>
 		</dict>
 		<dict>
 			<key>captures</key>
@@ -480,9 +480,14 @@
 					<key>name</key>
 					<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
 				</dict>
+				<key>3</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
+				</dict>
 			</dict>
 			<key>match</key>
-			<string>(?:(?&lt;=[\w)\]}"\'`?.]\s)|^\s*|(?&lt;=\())(matches)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])|(?&lt;=[\w)\]}"\'`?.]\s)(matches)(?=\s+`)</string>
+			<string>(?:(?&lt;=[\w)\]}"\'`?.]\s)|^\s*|(?&lt;=\()|(?&lt;=[(`]\.\s)(?:(not)\s+)?)(matches)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])|(?&lt;=[\w)\]}"\'`?.]\s)(matches)(?=\s+`)</string>
 		</dict>
 		<dict>
 			<key>match</key>

@@ -382,7 +382,7 @@ syntax['patterns'].update({
         0x0092:
         {
             'match': r'^\s*:?(?:'
-                     r'((?<=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?for\s+(?!match\b))|'
+                     r'((?<=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?(?:for\s+(?!match\b)|with\b\s*(?![\s=.,:)\]])))|'
                      r'(match)(?=\s*\(' + in_parens + r'(?:$|\)(?:\s*=(?!=)|' + after_pattern + r'))|\s+\[(?:.*\]' + after_pattern + r'|[^\]]*$))|'
                      r'(case|then)(?=' + before_value + r'|\s+[(\[]' + infix_check + r')|'
                      r'(cases)(?=(?:' + before_value + r'|\s+[(\[]).*:\s*(?:#.*)?$))',
@@ -398,11 +398,13 @@ syntax['patterns'].update({
 
         0x0093:
         {
-            'match': r'(?:' + after_value + r'|^\s*|(?<=\())(matches)(?=' + before_value + r'|\s+[(\[])|' + after_value + r'(matches)(?=\s+`)',
+            # (including in operator sections, as in (. matches Ok(_)))
+            'match': r'(?:' + after_value + r'|^\s*|(?<=\()|(?<=[(`]\.\s)(?:(not)\s+)?)(matches)(?=' + before_value + r'|\s+[(\[])|' + after_value + r'(matches)(?=\s+`)',
             'captures':
             {
                 1: {'name': 'keyword.operator.bool.logical.{SCOPE} keyword.operator.wordlike.{SCOPE}'},
-                2: {'name': 'keyword.operator.bool.logical.{SCOPE} keyword.operator.wordlike.{SCOPE}'}
+                2: {'name': 'keyword.operator.bool.logical.{SCOPE} keyword.operator.wordlike.{SCOPE}'},
+                3: {'name': 'keyword.operator.bool.logical.{SCOPE} keyword.operator.wordlike.{SCOPE}'}
             }
         },
 
