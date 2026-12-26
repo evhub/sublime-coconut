@@ -72,6 +72,9 @@ after_name = r'(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|
 #  it a name), other than brackets, which can also be a call or a subscript
 before_value = r'\s+(?:(?!' + after_name + r')[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))'
 
+# an infix check with nothing before it at the start of a case (as opposed to case `f` x, where case is a name)
+infix_check = r'|\s+`[^`]*`.*(?::|\s=\s)'
+
 # what can come after a pattern that's in brackets, other than a pipe or a =
 after_pattern = r'\s*(?:[:+,&`]|\|(?!\??\*?\*?>)|(?:in|and|or|as|is|if)\b)'
 
@@ -381,7 +384,7 @@ syntax['patterns'].update({
             'match': r'^\s*:?(?:'
                      r'((?<=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?for\s+(?!match\b))|'
                      r'(match)(?=\s*\(' + in_parens + r'(?:$|\)(?:\s*=(?!=)|' + after_pattern + r'))|\s+\[(?:.*\]' + after_pattern + r'|[^\]]*$))|'
-                     r'(case|then)(?=' + before_value + r'|\s+[(\[])|'
+                     r'(case|then)(?=' + before_value + r'|\s+[(\[]' + infix_check + r')|'
                      r'(cases)(?=(?:' + before_value + r'|\s+[(\[]).*:\s*(?:#.*)?$))',
             'captures':
             {
@@ -395,10 +398,11 @@ syntax['patterns'].update({
 
         0x0093:
         {
-            'match': r'(?:' + after_value + r'|^\s*|(?<=\())(matches)(?=' + before_value + r'|\s+[(\[])',
+            'match': r'(?:' + after_value + r'|^\s*|(?<=\())(matches)(?=' + before_value + r'|\s+[(\[])|' + after_value + r'(matches)(?=\s+`)',
             'captures':
             {
-                1: {'name': 'keyword.operator.bool.logical.{SCOPE} keyword.operator.wordlike.{SCOPE}'}
+                1: {'name': 'keyword.operator.bool.logical.{SCOPE} keyword.operator.wordlike.{SCOPE}'},
+                2: {'name': 'keyword.operator.bool.logical.{SCOPE} keyword.operator.wordlike.{SCOPE}'}
             }
         },
 
