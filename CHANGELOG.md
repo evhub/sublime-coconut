@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.3
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev83 on.)
+
+- The type checking errors that `coconut-develop` gives for sequence patterns that a string is matched against, as in `case [c] + rest` for a `str`, say what's wrong and what to use instead.
+- Completion, hovers, and go to definition know the types of the items of `takewhile$(...)` and `dropwhile$(...)`, as they do for `filter$(...)`.
+
 ## 2.13.2
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev81 on.)

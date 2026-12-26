@@ -453,6 +453,34 @@ DATA_METHOD_TYPECHECK_MESSAGES = [
     ),
 ]
 
+
+def string_pattern_message(typ):
+    return (
+        "sequence pattern for something of type " + typ + ", but sequence patterns don't match strings (they still do until Coconut v4, with a deprecation"
+        " warning, but the rest of the string is then a list); use 's[0]' and 's[1:]' after a 'case \"\":' instead, or a string pattern like '\"prefix\" + rest'"
+    )
+
+
+STRING_PATTERN_TYPECHECK_MESSAGES = [
+    (
+        'Argument of type "MatchedText[str]" cannot be assigned to parameter "text" of type "MatchedText[object] | None" in function "must_not_be_text"\n'
+        '  Type "MatchedText[str]" is not assignable to type "MatchedText[object] | None"\n    "MatchedText[str]" is not assignable to "None"',
+        string_pattern_message("str"),
+    ),
+    (
+        'Argument of type "MatchedText[<subclass of int and str> | str]" cannot be assigned to parameter "text" of type "MatchedText[object] | None" in function "must_not_be_text"',
+        string_pattern_message("str"),
+    ),
+    (
+        'Argument 1 to "must_not_be_text" has incompatible type "MatchedText[bytes]"; expected "MatchedText[object] | None"  [arg-type]',
+        string_pattern_message("bytes") + "  [arg-type]",
+    ),
+    (
+        'Argument 1 to "must_not_be_text" has incompatible type\n"MatchedText[Literal[\'a\', \'b\']]"; expected\n"MatchedText[object] | None"  [arg-type]',
+        string_pattern_message("Literal['a', 'b']") + "  [arg-type]",
+    ),
+]
+
 # (from Coconut's test_typecheck_messages)
 FOREIGN_TYPECHECK_MESSAGES = [
     (
@@ -513,7 +541,7 @@ async def f(cm):
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES + FOREIGN_TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES + STRING_PATTERN_TYPECHECK_MESSAGES + FOREIGN_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
@@ -705,6 +733,7 @@ def test_typecheck_messages_match_coconut():
         + (NEWER_TYPECHECK_MESSAGES + TUPLE_TYPE_MESSAGES if has_newer_messages else [])
         + (SECTION_TYPECHECK_MESSAGES if hasattr(coconut_messages, "CopiedErrors") else [])
         + (DATA_METHOD_TYPECHECK_MESSAGES if hasattr(coconut_messages, "tuple_method_hints") else [])
+        + (STRING_PATTERN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "text_check_regexes") else [])
         + (FOREIGN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "no_method_regexes") else [])
     ):
         assert clean_message(message) == coconut_messages.clean_message(message), message
