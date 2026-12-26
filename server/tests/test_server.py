@@ -14,11 +14,12 @@ from pathlib import Path
 import pytest
 
 from coconut_ls.cli import Engine
+from coconut_ls.compiler import compile_coconut, lint_compiled
 from coconut_ls.intel import Analyzer, jedi_available
 from coconut_ls.resolve import Cancelled
 from lsp_client import (
     BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_has_case_data,
-    coconut_has_project_config, coconut_has_union, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
+    coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
 )
 
 MAIN = textwrap.dedent('''\
@@ -209,6 +210,23 @@ def test_project_config(tmp_path):
         assert any("invalid project configuration" in d["message"] for d in client.diagnostics(uri, version=2))
     finally:
         client.close()
+
+
+def test_exports_of_init_files(tmp_path, client):
+    code = "import sys\nfrom .shapes import Circle\nfrom . import shapes\nfrom os import path\n"
+    (tmp_path / "shapes.coco").write_text("data Circle(r)\n")
+    if coconut_knows_init_files():
+        for name in ("__init__.coco", "other.coco", "__init__.coc"):
+            (tmp_path / name).write_text(code)
+            # (from both the compiler and pyflakes, which agree on what's unused)
+            unused = [0, 3] if name.startswith("__init__") else [0, 1, 2, 3]
+            diagnostics = client.diagnostics(client.open(str(tmp_path / name), code))
+            assert sorted(set(d["range"]["start"]["line"] for d in diagnostics if "unused" in d["message"])) == unused, (name, diagnostics)
+    # (without the compiler's warnings, pyflakes gives the same ones)
+    pytest.importorskip("pyflakes")
+    compiled = compile_coconut(code)["compiled"]
+    for is_init_file, unused in ((True, [0, 3]), (False, [0, 1, 2, 3])):
+        assert [d["range"]["start"]["line"] for d in lint_compiled(code, compiled, is_init_file)] == unused
 
 
 def test_reexports_not_unused(client, project):
@@ -702,6 +720,25 @@ if ‹node› is not None:
 «unknown» = eval("1")
 print(‹unknown›.‹children›, (‹node› `isinstance` Node and ‹node›.‹children›))
 print(f"{‹first›:>{‹second›}} {‹node›.‹children›!r}", fmap, ‹fmap:!›)
+
+# the items of what built-ins that go through something give
+class «Wheel»:
+    «maker:Wheel.maker» = "a"
+class «Motor»:
+    «maker:Motor.maker» = "b"
+class «Car»:
+    «motor»: ‹Motor› = Motor()
+    «wheels»: ‹Wheel›[] = []
+    def «spares»(self) -> ‹Wheel›[] = self.‹wheels›
+def «makers»(«cars»: ‹Car›[]):
+    for «mo1» in ‹cars› |> map$(.‹motor›):
+        print(‹mo1›.‹maker:Motor.maker›)
+    for «mo2» in ‹cars› |> filter$(.‹wheels›) |> map$(.‹motor›) |> sorted$(key=id) |> list:
+        print(‹mo2›.‹maker:Motor.maker›)
+    for «wh1» in map(.‹wheels›[0], ‹cars›) if ‹cars› else ‹cars› |> map$(.‹spares›()[0]):
+        print(‹wh1›.‹maker:Wheel.maker›)
+    «mos» = ‹cars› |> fmap$(.‹motor›)
+    print(‹mos›[0].‹maker:Motor.maker›, (‹cars› |> map$(.‹motor›))$[0].‹maker:Motor.maker›, tuple(map(.‹motor›, ‹cars›))[1].‹maker:Motor.maker›)
 ''',
     "helpers.py": '''\
 from typing import Any
@@ -783,6 +820,35 @@ def test_goto_definitions(goto_project):
             assert sorted(found) == sorted(definitions[label] for label in labels), where
 
 
+def test_goto_unknown_items(tmp_path):
+    # (fmap over a dictionary goes through its items, there's no telling what most functions give, and map can be redefined, so all of
+    #  these could be either)
+    code = """class A:
+    maker = 1
+class B:
+    maker = 2
+class C:
+    a: A = A()
+def f(cs: C[], named: dict[str, C], unknown):
+    (named |> fmap$(.a))["a"].maker
+    (cs |> map$(unknown) |> list)[0].maker
+    (unknown |> map$(.a) |> list)[0].maker
+    (cs |> map$(.a.b) |> list)[0].maker
+def g(map, cs: C[]):
+    (cs |> map$(.a) |> list)[0].maker
+def h(cs: C[]):
+    (cs |> map$(.a) |> list)[0].maker
+"""
+    path = tmp_path / "items.coco"
+    path.write_text(code)
+    analyzer = Engine(roots=[str(tmp_path)]).analyzer(str(path), wait=False)
+    found = [
+        [loc[1] for loc in analyzer.definitions(line, text.index(".maker") + 1)]
+        for line, text in enumerate(code.splitlines()) if ".maker" in text
+    ]
+    assert found == [[1, 3]] * 5 + [[1]]
+
+
 def test_goto_references(goto_project):
     analyzer, relative, sources, definitions, uses = goto_project
     for label, (path, line, start, end) in definitions.items():
@@ -803,7 +869,8 @@ def test_goto_references(goto_project):
         in_file = relative(analyzer(path).references(line, start))
         assert set(in_file) <= set(found) and set(loc[0] for loc in in_file) == {path}, label
         # renaming changes all of them that have the same name, or none if there's no way to tell whether something is one of them
-        if label in ("Base.__init__", "<+>", "missing_name", "children"):
+        #  (such as the .motor in map$(.motor))
+        if label in ("Base.__init__", "<+>", "missing_name", "children", "motor", "wheels", "spares"):
             with pytest.raises(ValueError):
                 analyzer(path).rename_locations(line, start)
         else:
@@ -1834,8 +1901,8 @@ def test_rename_refused_when_file_has_errors(client, project):
 def test_no_diagnostics_after_close(client, project):
     uri = client.open(os.path.join(project, "closed.coco"), "x = (\n")
     client.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
-    cleared = client.wait_notification("textDocument/publishDiagnostics", lambda p: p["uri"] == uri)
-    assert cleared["diagnostics"] == []
+    # (the error may get published first if the server only gets to the didClose after it, as on a busy machine)
+    client.wait_notification("textDocument/publishDiagnostics", lambda p: p["uri"] == uri and p["diagnostics"] == [])
     # nothing may be published for the closed document afterwards
     import time
     time.sleep(2)

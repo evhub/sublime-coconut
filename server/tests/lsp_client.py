@@ -248,6 +248,12 @@ def coconut_has_project_config():
     return importlib.util.find_spec("coconut.project_config") is not None
 
 
+def coconut_knows_init_files():
+    """Whether the installed Coconut knows that relative imports in a package's __init__ file are exports rather than unused."""
+    from coconut.compiler import Compiler
+    return hasattr(Compiler, "is_init_file")
+
+
 def coconut_lists_redefined_builtins():
     """Whether the installed Coconut has the header list the built-ins it imports in files that redefine some of them."""
     from coconut_ls.compiler import compile_coconut
