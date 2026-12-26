@@ -465,7 +465,7 @@
 				</dict>
 			</dict>
 			<key>match</key>
-			<string>^\s*:?(?:((?&lt;=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?for\s+(?!match\b))|(match)(?=\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?:$|\)(?:\s*=(?!=)|\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)))|\s+\[(?:.*\]\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)|[^\]]*$))|(case|then)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])|(cases)(?=(?:\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]).*:\s*(?:#.*)?$))</string>
+			<string>^\s*:?(?:((?&lt;=:)match)(?=\s+\[)|(match)(?=\s+(?:async\s+)?(?:for\s+(?!match\b)|with\b\s*(?![\s=.,:)\]])))|(match)(?=\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?:$|\)(?:\s*=(?!=)|\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)))|\s+\[(?:.*\]\s*(?:[:+,&amp;`]|\|(?!\??\*?\*?&gt;)|(?:in|and|or|as|is|if)\b)|[^\]]*$))|(case|then)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]|\s+`[^`]*`.*(?::|\s=\s))|(cases)(?=(?:\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[]).*:\s*(?:#.*)?$))</string>
 		</dict>
 		<dict>
 			<key>captures</key>
@@ -475,9 +475,19 @@
 					<key>name</key>
 					<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
 				</dict>
+				<key>2</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
+				</dict>
+				<key>3</key>
+				<dict>
+					<key>name</key>
+					<string>keyword.operator.bool.logical.coconut keyword.operator.wordlike.coconut</string>
+				</dict>
 			</dict>
 			<key>match</key>
-			<string>(?:(?&lt;=[\w)\]}"\'`?.]\s)|^\s*|(?&lt;=\())(matches)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])</string>
+			<string>(?:(?&lt;=[\w)\]}"\'`?.]\s)|^\s*|(?&lt;=\()|(?&lt;=[(`]\.\s)(?:(not)\s+)?)(matches)(?=\s+(?:(?!(?:and|as|async\s+(?:match\s+)?for|else|for|from|if|import|in|is|matches|not\s+in|or|then)\b)[\w"\'{\\]|(?:[-+~]|\*\*?|==?)(?=[\w"\'(\[{.\\]))|\s+[(\[])|(?&lt;=[\w)\]}"\'`?.]\s)(matches)(?=\s+`)</string>
 		</dict>
 		<dict>
 			<key>match</key>
@@ -769,7 +779,7 @@
 		<key>builtin_functions</key>
 		<dict>
 			<key>match</key>
-			<string>(?&lt;!(?&lt;!\.)\.)\b(__((lazy_)?import|build_class)__|abs|all|any|ascii|bin|callable|(py_)?chr|compile|delattr|dir|divmod|eval|exec|format|getattr|globals|hasattr|hash|vars|help|(py_)?hex|id|(py_)?input|isinstance|issubclass|a?iter|len|locals|(py_)?min|a?next|(py_)?oct|ord|pow|(py_)?print|(py_)?repr|round|setattr|sorted|sum|(py_)?max|reduce|takewhile|dropwhile|tee|makedata|consume|py_raw_input|py_xrange|addpattern|recursive_generator|memoize|fmap|_namedtuple_of|collectby|derive_data_methods|(py_)?breakpoint|override|ident|call|safe_call|all_equal|mapreduce|prepattern|datamaker|reveal_type|reveal_locals)\b</string>
+			<string>(?&lt;!(?&lt;!\.)\.)\b(__((lazy_)?import|build_class)__|abs|all|any|ascii|bin|callable|(py_)?chr|compile|delattr|dir|divmod|eval|exec|format|getattr|globals|hasattr|hash|vars|help|(py_)?hex|id|(py_)?input|isinstance|issubclass|a?iter|len|locals|(py_)?min|a?next|(py_)?oct|ord|(py_)?pow|(py_)?print|(py_)?repr|(py_)?round|setattr|sorted|(py_)?sum|(py_)?max|reduce|takewhile|dropwhile|tee|makedata|consume|py_raw_input|py_xrange|addpattern|recursive_generator|memoize|fmap|_namedtuple_of|collectby|derive_data_methods|(py_)?breakpoint|override|ident|call|safe_call|all_equal|mapreduce|prepattern|datamaker|reveal_type|reveal_locals)\b</string>
 			<key>name</key>
 			<string>support.function.builtin.coconut</string>
 		</dict>

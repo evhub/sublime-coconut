@@ -176,6 +176,13 @@ test("soft keywords as keywords", async () => {
     await check("x = y where:\n    y = 1", [["where", FLOW], ["y", null]]);
     await check("x = if a then b else c", [["if", FLOW], ["then", FLOW], ["else", FLOW]]);
     await check("x matches [1, *_]", [["matches", LOGICAL], ["1", NUMBER]]);
+    await check("x matches `. > 2`", [["matches", LOGICAL], ["2", NUMBER]]);
+    await check("xs |> filter$(. matches Ok(_))", [["matches", LOGICAL]]);
+    await check("xs |> filter$(. not matches 1)", [["not", LOGICAL], ["matches", LOGICAL], ["1", NUMBER]]);
+    await check("match with f() as Point(x, y):", [["match", FLOW], ["with", FLOW]]);
+    await check("async match with f() as Point(x, y):", [["match", FLOW], ["with", FLOW]]);
+    await check("match async with f() as Point(x, y):", [["match", FLOW], ["with", FLOW]]);
+    await check("    case `. > 2`:", [["case", FLOW], ["2", NUMBER]]);
     await check("final x: int = 1", [["final", OTHER], ["x", null]]);
     await check("lazy from x import y", [["lazy", IMPORT], ["from", IMPORT]]);
     await check("except ValueError as e if e.x:", [["except", FLOW], ["ValueError", "support.type.exception"], ["as", OTHER], ["if", FLOW], ["x", null]]);
