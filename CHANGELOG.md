@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.13.1
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev79 on.)
+
+- Go to definition, renaming, and highlighting find the parameters of a function that are used in the `where:` block of its match expression.
+- They also find attributes that are updated by what an object is piped into, as in `point |> (.x += 1)`, and ones that are assigned several at once, as in `self.x, self.y = x, y`.
+- The type checking message about a `data` pattern that never matches since it leaves out some of the fields says how to ignore the rest of them.
+
 ## 2.13.0
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev75 on.)

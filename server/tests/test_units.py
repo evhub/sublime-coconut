@@ -352,7 +352,7 @@ UNION_TYPECHECK_MESSAGES = [
 def never_matches_message(cls):
     return (
         "data pattern '" + cls + "(...)' never matches, since it leaves out fields of '" + cls + "' without defaults or has too many positional patterns"
-        " (data patterns match all of the data type's fields; use 'class " + cls + "()' or '" + cls + "(*_)' to only check the type)"
+        " (data patterns match all of the data type's fields; end it with '**_' to ignore the rest, or use 'class " + cls + "()' or '" + cls + "(*_)' to only check the type)"
     )
 
 
