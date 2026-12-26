@@ -731,7 +731,7 @@ syntax['repository'].update({
                 r'__((lazy_)?import|build_class)__|abs|all|any|ascii|bin|callable|(py_)?chr|compile|delattr|'
                 r'dir|divmod|eval|exec|format|getattr|globals|hasattr|hash|vars|'
                 r'help|(py_)?hex|id|(py_)?input|isinstance|issubclass|a?iter|len|locals|'
-                r'(py_)?min|a?next|(py_)?oct|ord|pow|(py_)?print|(py_)?repr|round|setattr|sorted|sum|(py_)?max|'
+                r'(py_)?min|a?next|(py_)?oct|ord|(py_)?pow|(py_)?print|(py_)?repr|(py_)?round|setattr|sorted|(py_)?sum|(py_)?max|'
                 r'reduce|takewhile|dropwhile|tee|makedata|consume|py_raw_input|py_xrange|'
                 r'addpattern|recursive_generator|memoize|fmap|_namedtuple_of|collectby|derive_data_methods|'
                 r'(py_)?breakpoint|override|ident|call|safe_call|all_equal|mapreduce|prepattern|datamaker|reveal_type|reveal_locals'
