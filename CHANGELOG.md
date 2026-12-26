@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.13.2
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev81 on.)
+
+- Completion, hovers, and go to definition know the types of the items of `xs |> map$(.attr)`, `map(.attr, xs)`, `fmap$(.attr)`, and `filter$(...)`, including after `list`, `tuple`, `sorted`, and `set`.
+- Relative imports in a package's `__init__` file, such as `from .shapes import Circle`, are exports, so they aren't reported as unused (with `coconut-develop`; 3.4.0's own warnings about them still show).
+- Overloads aren't reported as redefining each other, nor names only used in a `cast("...")` as unused, when the target is a specific version of Python 3.
+
 ## 2.13.1
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev79 on.)

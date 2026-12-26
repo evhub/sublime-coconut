@@ -48,13 +48,16 @@ _current_setup = None
 
 
 def project_settings(settings, path, explicit=()):
-    """Apply the [tool.coconut] configuration in the pyproject.toml that applies to the given file.
+    """Apply the [tool.coconut] configuration in the pyproject.toml that applies to the given file, and add whether it's a
+    package's __init__ file, where relative imports that aren't used are exports.
 
     Settings named in explicit (set on the command line or by the editor) take precedence for
     target, and the project configuration can only turn strict and pure checks on. Returns
     (settings, diagnostics), with a diagnostic if the configuration is invalid."""
     if not path:
         return settings, []
+    if os.path.splitext(os.path.basename(path))[0] == "__init__":
+        settings = dict(settings, is_init_file=True)
     try:
         from coconut.project_config import find_project_config
     except Exception:  # (older versions of Coconut have no project configuration, and what's wrong with a Coconut that can't be loaded is reported by compiling)
@@ -306,6 +309,16 @@ def _collect_warnings():
             yield warnings
         finally:
             del logger.warn_err
+
+
+def _set_is_init_file(is_init_file):
+    """Tell the compiler whether what it compiles is a package's __init__ file (as opposed to giving it the file's name, which would
+    then be in its messages). Older versions of Coconut ignore this, and warn about relative imports there that aren't used."""
+    try:
+        from coconut.api import get_state
+        get_state(False).comp.is_init_file = is_init_file
+    except (ImportError, AttributeError):
+        pass
 
 
 def _set_incremental(code):
@@ -608,6 +621,7 @@ def compile_coconut(code, settings=None):
             try:
                 _setup(settings)
                 _set_incremental(code)
+                _set_is_init_file(bool(settings.get("is_init_file")))
                 compiled = parse(code, "sys")
             except CoconutStyleError as err:
                 # (only raised by versions of Coconut that can't collect them all; see _collect_warnings)
@@ -659,7 +673,7 @@ def compile_coconut(code, settings=None):
             for diag in diagnostics:
                 for name in re.findall(r"'([\w.]+)'", diag["message"]):
                     covered.add((diag["range"]["start"]["line"], name.split(".")[-1]))
-            for diag in lint_compiled(code, compiled):
+            for diag in lint_compiled(code, compiled, bool(settings.get("is_init_file"))):
                 names = re.findall(r"'([\w.]+)'", diag["message"])
                 line = diag["range"]["start"]["line"]
                 if diag["code"] in ("UndefinedName", "UnusedImport") and any((line, n.split(".")[-1]) in covered for n in names):
@@ -880,7 +894,23 @@ def fast_checker(tree):
     return FastChecker(tree, filename="<coconut>")
 
 
-def lint_compiled(source, compiled):
+def drop_runtime_imports(tree, doc):
+    """Drop what the imports in the compiled code that's parsed as tree are when it runs where that's different from the imports
+    that type checkers see, so that pyflakes can tell where what's imported is from, as it has to for typing's overload and cast."""
+    import ast
+
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING" and node.orelse
+            and all(isinstance(stmt, (ast.Import, ast.ImportFrom)) for stmt in node.body)
+        ):
+            # (all of it is from the same line of the source only if it's the compiler that put it there)
+            lines = set(doc.line_map[line - 1] if line <= len(doc.line_map) else None for line in (node.lineno, node.orelse[-1].lineno))
+            if len(lines) == 1:
+                node.orelse = []
+
+
+def lint_compiled(source, compiled, is_init_file=False):
     """Run pyflakes (if available) over the compiled Python and map its messages back to source."""
     try:
         import pyflakes.checker  # noqa
@@ -901,8 +931,9 @@ def lint_compiled(source, compiled):
             tree = ast.parse(checked)
     except SyntaxError:
         return []
-    w = fast_checker(tree)
     doc = CompiledDocument(source, compiled)
+    drop_runtime_imports(tree, doc)
+    w = fast_checker(tree)
     diagnostics = []
     seen = set()
     for message in w.messages:
@@ -925,6 +956,9 @@ def lint_compiled(source, compiled):
         text = message.message % message.message_args
         name = args[0] if args else None
         if kind == "UnusedImport" and name:
+            if is_init_file and name.startswith("."):
+                # (relative imports in a package's __init__ file, as in 'from .a import b', which is '.a.b' here, are exports)
+                continue
             # 'a.b.c' imported but unused -> highlight the last component
             name = name.split(" as ")[-1].split(".")[-1]
         src_line = doc.source_line(src)
