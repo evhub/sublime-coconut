@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.13.0
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev75 on.)
+
+- Highlighting, go to definition, renaming, and other features understand the syntax that `coconut-develop` has added: operator sections for patterns, as in `xs |> filter$(. matches Some(_))`, patterns in `with` statements, as in `match with f() as Point(x, y):`, and infix checks without a pattern before them, as in `` x matches `. > 2` ``.
+- Built-ins that newer versions of Coconut have, such as `py_sum`, `py_pow`, and `py_round`, are highlighted.
+- Type checking messages leave out the error type of an `Expected` when it could be any exception, so they say `Expected[int]` rather than `Expected[int, BaseException]`.
+- Finding what to import works on Windows for modules that are on a different drive.
+- In Sublime Text, lambdas are completed with `=>` rather than the deprecated `->`.
+
 ## 2.12.3
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev67 on.)

@@ -478,8 +478,36 @@ FOREIGN_TYPECHECK_MESSAGES = [
         'Generator has incompatible item type "int | list[int]";\nexpected "Iterable[Any]"'
         ' (if this is from "::", both sides of it have to be iterable, so to add one item to an iterable, put the item in brackets, as in "[x] :: xs")  [misc]',
     ),
+    ('got "Expected[Expected[int, BaseException], ValueError]"', 'got "Expected[Expected[int], ValueError]"'),
+    ('got "Expected[int, KeyError | BaseException]"', 'got "Expected[int, KeyError | BaseException]"'),
 ]
 EMPTY_TUPLE_TYPE_MESSAGE = 'Expected class but received "tuple[()]"'
+
+
+def test_pattern_scopes():
+    # names that the patterns of matches sections and with statements bind are only used where those patterns say
+    scopes = FileScopes("""
+data Point(x, y)
+is_diagonal = (. matches Point(a, ==a))
+not_origin = (. not matches Point(0, 0))
+attribute = (.matches)
+match with open("f") as Point(b, c):
+    print(b, c)
+async def f(cm):
+    async match with cm as Point(d, _):
+        print(d)
+    match async with cm as Point(e, _):
+        print(e)
+""")
+    binds = {}
+    loads = {}
+    for use in scopes.all_uses():
+        (binds if use.kind == "bind" else loads).setdefault(use.name, []).append(use)
+    assert "matches" in loads and [use.kind for use in loads["matches"]] == ["attr"]  # (only .matches is a name)
+    for name in "abcde":
+        assert len(binds[name]) == len(loads[name]) == 1, name
+        assert scopes.lookup(name, loads[name][0].scope) == [binds[name][0].info], name
+    assert len(loads["Point"]) == 5
 
 
 def test_typecheck_messages():
