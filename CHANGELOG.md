@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.13.4
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev86 on.)
+
+- `check` fails, and says why, when Pyright or MyPy crashes or times out, instead of saying that there are no problems.
+- MyPy gets run again without its cache if it crashes, which it sometimes does when two editor windows check code at the same time.
+- MyPy's errors about variables that `coconut-develop` only shows type checkers, to check long pipelines faster, aren't shown.
+
 ## 2.13.3
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev83 on.)

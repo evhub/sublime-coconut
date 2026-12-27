@@ -982,7 +982,7 @@ class CoconutLanguageServer(object):
 
     def mypy_loop(self):
         """Type check queued documents (with whichever of Pyright and mypy are enabled)."""
-        from .typecheck import pyright_available, run_pyright, mypy_available, run_mypy
+        from .typecheck import CheckerFailed, pyright_available, run_pyright, mypy_available, run_mypy
         while True:
             with self.mypy_cond:
                 while not self.mypy_queue and not self.shutting_down:
@@ -1022,6 +1022,8 @@ class CoconutLanguageServer(object):
             for checker, run in checkers:
                 try:
                     diagnostics += run(doc.path, source, compiled, self.overlay, self.roots, python=self.python)
+                except CheckerFailed as err:
+                    log(err)
                 except Exception:
                     log(checker, "failed:", traceback.format_exc())
             if layout is not None:
