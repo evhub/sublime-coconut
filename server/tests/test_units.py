@@ -587,6 +587,9 @@ def test_ignore_comment_notes():
         for line, on_method in (("    def f(self: U) -> int:  #1", True), ("    @overload  #1", True), ("    y = f(1)  #1", False)):
             assert is_internal_note(note, [line], 0) is (is_own and on_method), (codes, line)
         assert not is_internal_note(note, ["def f(x): pass"], 1)
+    # (nor are its errors about the variables that Coconut splits up nested calls into for type checkers)
+    for name, is_own in (("_coconut_stage_12", True), ("xs", False)):
+        assert is_internal_note('Need type annotation for "' + name + '"  [var-annotated]', ["    " + name + " = list()"], 0) is is_own, name
 
 
 def test_copied_errors():
