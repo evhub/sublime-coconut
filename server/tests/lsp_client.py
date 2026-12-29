@@ -260,6 +260,12 @@ def coconut_explains_keyword_names():
     return hasattr(Compiler, "misread_matches")
 
 
+def coconut_finds_all_errors():
+    """Whether the installed Coconut finds every syntax error in a file, rather than only the first one."""
+    from coconut.compiler import Compiler
+    return hasattr(Compiler, "finds_other_errs")
+
+
 def coconut_lists_redefined_builtins():
     """Whether the installed Coconut has the header list the built-ins it imports in files that redefine some of them."""
     from coconut_ls.compiler import compile_coconut

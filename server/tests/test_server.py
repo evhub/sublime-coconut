@@ -19,7 +19,7 @@ from coconut_ls.compiler import compile_coconut, lint_compiled
 from coconut_ls.intel import Analyzer, jedi_available
 from coconut_ls.resolve import Cancelled
 from lsp_client import (
-    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_explains_keyword_names, coconut_has_case_data,
+    BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_explains_keyword_names, coconut_finds_all_errors, coconut_has_case_data,
     coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
 )
 
@@ -151,6 +151,37 @@ def test_syntax_error_diagnostic(client, project):
     # fix it: diagnostics clear
     client.change(uri, "x = 1\ny = (1 + 2)\nz = 3\n", 2)
     assert [d for d in client.diagnostics(uri, version=2) if d["severity"] == 1] == []
+
+
+@pytest.mark.skipif(not coconut_finds_all_errors(), reason="needs a version of Coconut that finds every syntax error")
+def test_all_syntax_errors(client, project):
+    text = "x = 1 +\ndef f(y):\n    return y\nz = 5 5\na = (1\nb = f(z)\nc = 2 *\n"
+    uri = client.open(os.path.join(project, "all_broken.coco"), text)
+
+    def error_lines(diags):
+        return [d["range"]["start"]["line"] for d in diags if d["severity"] == 1]
+
+    def wait_for_errors(version, lines):
+        """Wait for the errors to be on exactly these lines, returning the lines of the ones that were shown before that."""
+        shown = []
+        while True:
+            shown.append(error_lines(client.diagnostics(uri, version=version)))
+            if shown[-1] == lines:
+                return shown[:-1]
+
+    # the first one that's found is shown without waiting for the rest
+    assert wait_for_errors(1, [0, 3, 4, 6]) == [[4]]
+    # the rest stay while they're being looked for again
+    text = "# comment\n" + text.replace("5 5", "5")
+    client.change(uri, text, 2)
+    assert wait_for_errors(2, [1, 5, 7]) == [[5, 1, 7]]
+    # and go away once they're all fixed
+    text = text.replace("1 +", "1").replace("(1", "1").replace("2 *", "2")
+    client.change(uri, text, 3)
+    assert wait_for_errors(3, []) == []
+    # nothing but the first one is looked for if there's only one
+    client.change(uri, text + "d = 5 5\n", 4)
+    assert wait_for_errors(4, [8]) == []
 
 
 @pytest.mark.skipif(not coconut_suggests_fixes(), reason="needs a version of Coconut whose errors and warnings suggest how to fix them")

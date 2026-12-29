@@ -234,19 +234,37 @@ const tests = {
         await setting("command", [python, "-c", ""]);
         await status("a language server that exits", "$(error)", "couldn't start");
 
+        // (one that crashes once it's been started)
         const server = path.join(folder, "crashing_server.py");
+        const crashedBefore = path.join(folder, "crashed_before");
         fs.writeFileSync(server, [
-            "import json, sys",
-            "length = int(sys.stdin.buffer.readline().split(b':')[1])",
-            "while sys.stdin.buffer.readline().strip(): pass",
-            "message = json.loads(sys.stdin.buffer.read(length).decode('utf-8'))",
+            "import json, os, sys, time",
+            "def read():",
+            "    length = int(sys.stdin.buffer.readline().split(b':')[1])",
+            "    while sys.stdin.buffer.readline().strip(): pass",
+            "    return json.loads(sys.stdin.buffer.read(length).decode('utf-8'))",
+            "message = read()",
+            "can_read = not os.path.exists(sys.argv[1]) or not open(sys.argv[1]).read()",
+            "if not can_read:",
+            "    sys.stdin.close()",
+            "    os.close(0)",
             "answer = json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': {'capabilities': {}}}).encode('utf-8')",
             "sys.stdout.buffer.write(b'Content-Length: %d\\r\\n\\r\\n' % len(answer) + answer)",
             "sys.stdout.buffer.flush()",
-            "sys.stdin.buffer.readline()",
+            "if not can_read:",
+            "    time.sleep(1)",
+            "else:",
+            "    if os.path.exists(sys.argv[1]):",
+            "        with open(sys.argv[1], 'w') as f: f.write('yes')",
+            "    read()",
         ].join("\n"));
-        await setting("command", [python, server]);
+        await setting("command", [python, server, crashedBefore]);
         await status("a language server that keeps crashing", "$(error)", "keeps crashing");
+        // (and one that crashes while it's being restarted because of that, before it can be told that it's been started)
+        fs.writeFileSync(crashedBefore, "");
+        await vscode.commands.executeCommand("coconut.restartLanguageServer");
+        await status("a language server that crashes while it's being restarted", "$(error)", "keeps crashing");
+        assert.strictEqual(fs.readFileSync(crashedBefore, "utf8"), "yes");
 
         await setting("command", undefined);
         await status("the language server again", "$(check)", "Coconut");
