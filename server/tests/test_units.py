@@ -538,6 +538,24 @@ async def f(cm):
     assert len(loads["Point"]) == 5
 
 
+def test_not_pattern_scopes():
+    # names that a not pattern binds stay inside of it, but it can use the ones that what comes before it binds
+    scopes = FileScopes("""
+_a = 1
+def f(v):
+    match v:
+        case (n, not [n, _a, ==_a]) as pair:
+            return n, pair, _a
+""")
+    found = {}
+    for use in sorted(scopes.all_uses(), key=lambda use: (use.line, use.col)):
+        found.setdefault(use.name, []).append(scopes.lookup(use.name, use.scope))
+    outer, bound, loaded, returned = found["_a"]
+    assert outer == returned != bound == loaded
+    assert found["n"][0] == found["n"][1] == found["n"][2]
+    assert len(found["pair"]) == 2 and found["pair"][0] == found["pair"][1]
+
+
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals

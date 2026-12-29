@@ -179,6 +179,8 @@ test("soft keywords as keywords", async () => {
     await check("x matches `. > 2`", [["matches", LOGICAL], ["2", NUMBER]]);
     await check("xs |> filter$(. matches Ok(_))", [["matches", LOGICAL]]);
     await check("xs |> filter$(. not matches 1)", [["not", LOGICAL], ["matches", LOGICAL], ["1", NUMBER]]);
+    await check("match x:\n    case not Point(0, not None as y):\n        pass", [["not", LOGICAL], ["0", NUMBER]]);
+    await check("x matches not [*_, 0, *_]", [["matches", LOGICAL], ["not", LOGICAL], ["0", NUMBER]]);
     await check("match with f() as Point(x, y):", [["match", FLOW], ["with", FLOW]]);
     await check("async match with f() as Point(x, y):", [["match", FLOW], ["with", FLOW]]);
     await check("match async with f() as Point(x, y):", [["match", FLOW], ["with", FLOW]]);
