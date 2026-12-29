@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13.6
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev95 on.)
+
+- Pyright's errors show up sooner after saving: Pyright keeps running between checks instead of starting each time, so checking a small file again takes about 1 second rather than 4. It usually takes 300 to 700 MB of memory (up to about 1 GB) for each of up to two workspace folders, and stops once it hasn't been needed for 10 minutes. This needs a Pyright from 2025 or later (`pip install -U pyright`); older ones work as before.
+
 ## 2.13.5
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev93 on.)
