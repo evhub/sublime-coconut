@@ -32,6 +32,7 @@ from .protocol import (
     log,
     stdio_connection,
 )
+from .pyright_server import PyrightServers
 from .resolve import Cancelled, Files
 from .semantic import TOKEN_MODIFIERS, TOKEN_TYPES, Highlighter, encode_tokens, merged_marks, token_edits
 from .sourcemap import CompiledDocument, LineDiff, word_at
@@ -189,6 +190,8 @@ class CoconutLanguageServer(object):
         self.mypy_cond = threading.Condition()
         self.mypy_thread = threading.Thread(target=self.mypy_loop, name="coconut-mypy")
         self.mypy_thread.daemon = True
+        self.pyright_servers = PyrightServers()  # (which only starts any once there's something to check)
+        self.dropped = None  # the URI of the document whose check was dropped, if that was the last one
         self.reported_no_mypy = set()  # the type checkers we've told the user aren't installed
         self.utf32 = False  # whether the client accepted UTF-32 (code point) positions
         self.refreshes = set()  # which of semanticTokens, inlayHint, and foldingRange the client can be told to ask for again
@@ -268,6 +271,7 @@ class CoconutLanguageServer(object):
                 self.conn.respond(message["id"], error={"code": REQUEST_CANCELLED, "message": "cancelled"})
             else:
                 self.dispatch(message)
+        self.pyright_servers.close()
         from .typecheck import kill_running
         kill_running()
         self.stop_reading_ahead()
@@ -1021,14 +1025,20 @@ class CoconutLanguageServer(object):
 
     def mypy_loop(self):
         """Type check queued documents (with whichever of Pyright and mypy are enabled)."""
+        from .pyright_server import CheckDropped
         from .typecheck import CheckerFailed, pyright_available, run_pyright, mypy_available, run_mypy
         while True:
+            uri = None
             with self.mypy_cond:
-                while not self.mypy_queue and not self.shutting_down:
+                if not self.mypy_queue and not self.shutting_down:
                     self.mypy_cond.wait(1.0)
                 if self.shutting_down:
                     return
-                uri = self.mypy_queue.pop(0)
+                if self.mypy_queue:
+                    uri = self.mypy_queue.pop(0)
+            if uri is None:
+                self.pyright_servers.close_unused(*(() if self.settings.get("pyright") else (0,)))
+                continue
             doc = self.docs.get(uri)
             if doc is None:
                 continue
@@ -1058,13 +1068,29 @@ class CoconutLanguageServer(object):
                 source, compiled = doc.good.source, doc.good.compiled
                 layout, errors = (doc.layout, doc.errors) if isinstance(doc, NotebookDocument) else (None, None)
             diagnostics = []
+            is_dropped = False
             for checker, run in checkers:
+                if self.shutting_down:
+                    return
+                kwargs = {}
+                if checker == "pyright":
+                    # (never dropping two checks of a document in a row, or saving it often would keep its errors from ever being shown)
+                    kwargs = {"servers": self.pyright_servers}
+                    if self.dropped != uri:
+                        kwargs["is_outdated"] = lambda uri=uri, doc=doc: uri in self.mypy_queue or self.docs.get(uri) is not doc
                 try:
-                    diagnostics += run(doc.path, source, compiled, self.overlay, self.roots, python=self.python)
+                    diagnostics += run(doc.path, source, compiled, self.overlay, self.roots, python=self.python, **kwargs)
+                except CheckDropped:
+                    is_dropped = True
+                    break
                 except CheckerFailed as err:
                     log(err)
                 except Exception:
                     log(checker, "failed:", traceback.format_exc())
+            self.dropped = uri if is_dropped else None
+            if is_dropped:
+                log("dropped type checking for", uri, "(closed or saved again)")
+                continue
             if layout is not None:
                 diagnostics = cell_diagnostics(layout, diagnostics, errors)
             with self.cond:
