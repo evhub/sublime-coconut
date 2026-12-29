@@ -10,7 +10,7 @@
 const path = require("path");
 const cp = require("child_process");
 const vscode = require("vscode");
-const { CloseAction, LanguageClient, LSPErrorCodes, TransportKind, State } = require("vscode-languageclient/node");
+const { CloseAction, ErrorAction, LanguageClient, LSPErrorCodes, TransportKind, State } = require("vscode-languageclient/node");
 const cells = require("./cells");
 const goto = require("./goto");
 const installation = require("./installation");
@@ -268,6 +268,21 @@ class NotebookSupport {
 class CoconutLanguageClient extends LanguageClient {
     started = false;
 
+    async start() {
+        try {
+            await super.start();
+        } catch (err) {
+            // (when restarting it after it crashed, which the language client does on its own, so nothing else would say that it failed)
+            if (this.started) {
+                this.started = false;
+                if (client === this) {
+                    serverCrashed();
+                }
+            }
+            throw err;
+        }
+    }
+
     error(message, data, showNotification) {
         // (startClient says what's wrong if it can't be started)
         super.error(message, data, this.started && showNotification);
@@ -332,7 +347,9 @@ async function startClient() {
         outputChannel: outputChannel,
         initializationFailedHandler: () => false,
         errorHandler: {
-            error: async (...args) => ({ ...await defaultErrorHandler.error(...args), handled: true }),  // (closing is what matters)
+            // (sending something to a server that's just crashed gives an error before the connection is closed, which is what restarts it,
+            //  and the default is to stop the language client then, so that it never is)
+            error: () => ({ action: ErrorAction.Continue, handled: true }),
             closed: async () => {
                 // (if it never started, or it's been replaced, then that's what's said below or nothing)
                 const result = newClient.started && client === newClient ? await defaultErrorHandler.closed() : { action: CloseAction.DoNotRestart };
