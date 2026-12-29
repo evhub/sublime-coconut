@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.14.0
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev101 on.)
+
+- Every syntax error in a file is shown, not just the first one (with a `coconut-develop` from dev101 on). The first one shows up as soon as before, and the rest follow. The `check` command and the `coconut_check` MCP tool show them all too.
+
 ## 2.13.7
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev99 on.)

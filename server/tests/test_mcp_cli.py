@@ -12,6 +12,8 @@ import textwrap
 
 import pytest
 
+from lsp_client import coconut_finds_all_errors
+
 SERVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "coconut_language_server.py")
 
 CODE = textwrap.dedent('''\
@@ -106,6 +108,10 @@ def test_mcp_check(mcp, coco_file):
     assert "0 errors" in text and "'sys'" in text
     text, err = tool(mcp, "coconut_check", code="x = (1 +\n")
     assert "1 error" in text and ":1:5: error: unclosed" in text
+    if coconut_finds_all_errors():
+        text, err = tool(mcp, "coconut_check", code="x = 1 +\ny = (1\nz = 5 5\n")
+        assert text.startswith("Checked 1 file: 3 errors, 0 warnings."), text
+        assert [line.split(":")[1] for line in text.splitlines()[1:]] == ["1", "2", "3"], text
 
 
 def test_mcp_compile(mcp):
@@ -352,6 +358,10 @@ def test_cli_errors(tmp_path):
     path.write_text("x = 1\ny = = 2\n")
     code, out, err = run_cli("compile", str(path))
     assert (code, out) == (1, "") and "bad.coco:2:5: error: " in err, (out, err)
+    if coconut_finds_all_errors():
+        path.write_text("x = 1 +\ny = (1\nz = 5 5\n")
+        code, out, err = run_cli("check", str(path))
+        assert code == 1 and [line.split("bad.coco:")[1][:2] for line in out.splitlines()] == ["1:", "2:", "3:"], (out, err)
     code, out, err = run_cli("symbols", str(tmp_path / "missing.coco"))
     assert code == 2 and "missing.coco" in err and "Traceback" not in err, err
 

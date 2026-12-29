@@ -321,6 +321,20 @@ def _set_is_init_file(is_init_file):
         pass
 
 
+def _set_finds_other_errors(finds_others):
+    """Tell the compiler whether to look for the syntax errors after the first one, returning whether there could be any that it now
+    won't find. Older versions of Coconut only ever find the first one."""
+    try:
+        from coconut.api import get_state
+        comp = get_state(False).comp
+    except (ImportError, AttributeError):
+        return False
+    if not hasattr(type(comp), "finds_other_errs"):
+        return False
+    comp.finds_other_errs = finds_others
+    return not finds_others
+
+
 def _set_incremental(code):
     try:
         from coconut.compiler.util import disable_incremental_parsing, enable_incremental_parsing
@@ -600,11 +614,13 @@ def _err_to_diagnostic(err, source_lines, severity):
 
 
 def compile_coconut(code, settings=None):
-    """Compile code; returns {"compiled": str or None, "diagnostics": [...], "info": {...}}."""
+    """Compile code; returns {"compiled": str or None, "diagnostics": [...], "info": {...}}. If the other_errors setting is False, only
+    looks for the first syntax error, which takes less time for code that has any, and the result says whether there "could_be_others"."""
     settings = dict(DEFAULT_SETTINGS, **(settings or {}))
     source_lines = code.splitlines()
     diagnostics = []
     compiled = None
+    could_be_others = False
     try:
         from coconut.api import parse
         from coconut.exceptions import CoconutException, CoconutStyleError
@@ -622,6 +638,7 @@ def compile_coconut(code, settings=None):
                 _setup(settings)
                 _set_incremental(code)
                 _set_is_init_file(bool(settings.get("is_init_file")))
+                could_be_others = _set_finds_other_errors(bool(settings.get("other_errors", True)))
                 compiled = parse(code, "sys")
             except CoconutStyleError as err:
                 # (only raised by versions of Coconut that can't collect them all; see _collect_warnings)
@@ -632,7 +649,9 @@ def compile_coconut(code, settings=None):
                 finally:
                     _setup(settings)
         except CoconutException as err:
-            diagnostics.append(_err_to_diagnostic(err, source_lines, SEVERITY_ERROR))
+            errs = (err,) + tuple(getattr(err, "other_errors", ()))
+            diagnostics += [_err_to_diagnostic(one_err, source_lines, SEVERITY_ERROR) for one_err in errs]
+            diagnostics.sort(key=lambda diag: (diag["range"]["start"]["line"], diag["range"]["start"]["character"]))
         except RecursionError:
             diagnostics.append({
                 "range": make_range(0, 0, 0, 0), "severity": SEVERITY_ERROR, "source": "coconut",
@@ -682,7 +701,7 @@ def compile_coconut(code, settings=None):
         except Exception:
             traceback.print_exc(file=sys.stderr)
 
-    return {"compiled": compiled, "diagnostics": diagnostics}
+    return {"compiled": compiled, "diagnostics": diagnostics, "could_be_others": could_be_others and compiled is None}
 
 
 def coconut_has_formatter():
@@ -744,11 +763,19 @@ def format_with(run_format, path=None, ranges=False):
         else:
             if line_length is not None:
                 kwargs["line_length"] = line_length
+    from coconut.compiler import Compiler
     with _coconut_lock, logger.collect_warnings() as warnings:
+        # (since only the first error is shown; older versions of Coconut only ever find that one)
+        finds_other_errs = getattr(Compiler, "finds_other_errs", False)
+        if finds_other_errs:
+            Compiler.finds_other_errs = False
         try:
             formatted = run_format(functools.partial(format_code, **kwargs))
         except CoconutException as err:
             return {"error": _first_line(err)}
+        finally:
+            if finds_other_errs:
+                Compiler.finds_other_errs = True
     return {"formatted": formatted, "warnings": config_warnings + [_first_line(warning) for warning in warnings]}
 
 
