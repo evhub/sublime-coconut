@@ -14,7 +14,16 @@ from . import python_module_argv
 from .compiler import SEVERITY_ERROR, SEVERITY_WARNING, SEVERITY_INFORMATION, make_range
 from .environment import find_environment, environment_python
 from .sourcemap import CompiledDocument
-from .typecheck_messages import CopiedErrors, clean_message, get_unchecked_lines, is_internal_note, mentions_internals, unused_ignore_comment_regex
+from .typecheck_messages import (
+    CopiedErrors,
+    add_fall_through_hint,
+    clean_message,
+    find_fall_through,
+    get_unchecked_lines,
+    is_internal_note,
+    mentions_internals,
+    unused_ignore_comment_regex,
+)
 
 try:
     from coconut.constants import pyright_config_file, extra_pyright_args
@@ -246,6 +255,17 @@ def unneeded_ignore_reports_to_skip(doc, reports):
     return skip
 
 
+def explain_fall_through(message, doc, cline):
+    """If the message about the given line of the compiled code says that a function can end without returning anything, add which match
+    that's after, if that's certain."""
+    fall_through = find_fall_through(message, doc.compiled_lines, cline)
+    if fall_through is None:
+        return message
+    match_cline, has_cases = fall_through
+    mapped = doc.compiled_to_source(match_cline)
+    return message if mapped is None else add_fall_through_hint(message, mapped[0] + 1, has_cases)
+
+
 def parse_pyright_output(data, target, source, compiled):
     doc = CompiledDocument(source, compiled)
     target_norm = _canonical(target)
@@ -279,7 +299,7 @@ def parse_pyright_output(data, target, source, compiled):
             "range": make_range(sline, scol, sline, ecol),
             "severity": SEVERITY_ERROR if severity == "error" else SEVERITY_WARNING if severity == "warning" else SEVERITY_INFORMATION,
             "source": "pyright",
-            "message": message,
+            "message": explain_fall_through(message, doc, start.get("line", 0)),
         }
         if pyright_diag.get("rule"):
             diag["code"] = pyright_diag["rule"]
@@ -380,7 +400,7 @@ def parse_mypy_output(output, target, source, compiled, cwd=None):
             "range": make_range(sline, scol, sline, ecol),
             "severity": SEVERITY_ERROR if m.group("sev") == "error" else SEVERITY_INFORMATION,
             "source": "mypy",
-            "message": message,
+            "message": explain_fall_through(message, doc, cline),
         }
         if m.group("code"):
             diag["code"] = m.group("code")

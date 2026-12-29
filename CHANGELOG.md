@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.13.5
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev93 on.)
+
+- Typing in long files is smoother: completion, signature help, semantic highlighting, inlay hints, folding, and the outline respond faster in files of around 1,700 lines, and compiling a version of the code that's already been changed again is stopped.
+- Pyright's and MyPy's errors for functions that can end without returning anything say which `match` that's after, if it's certain.
+- Virtual environments are left out when searching a project, whatever they're called.
+
 ## 2.13.4
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev86 on.)
