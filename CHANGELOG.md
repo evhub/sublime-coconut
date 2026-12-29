@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13.7
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev99 on.)
+
+- Support for `not` patterns, as in `case not None as x:` (which are new in `coconut-develop`): "Add missing cases" knows what they handle, and going to, finding references to, and renaming the names in them works.
+
 ## 2.13.6
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev95 on.)

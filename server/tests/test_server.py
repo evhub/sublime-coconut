@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from coconut_ls import resolve
 from coconut_ls.cli import Engine
 from coconut_ls.compiler import compile_coconut, lint_compiled
 from coconut_ls.intel import Analyzer, jedi_available
@@ -21,6 +22,9 @@ from lsp_client import (
     BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_explains_keyword_names, coconut_has_case_data,
     coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
 )
+
+# (finding what names are has a time limit, which these tests shouldn't depend on when the computer is busy)
+resolve.INFER_TIME = 30
 
 MAIN = textwrap.dedent('''\
     import os
@@ -2543,6 +2547,30 @@ def both(left: Literal["a", "b"], right: bool):
 """, "Add the missing case Rect(width2, height)", """        case Rect(width2, height):
             raise NotImplementedError
 """),
+    # not patterns
+    ("""def area(shape: Shape):
+    match shape:
+        case not (Circle(_) | Poly(*_)) as other:
+            return other
+        case Circle(_):
+            return shape
+¦""", "Add the missing case Poly(*points)", """        case Poly(*points):
+            raise NotImplementedError
+"""),
+    ("""def area(shape: Shape?):
+    match shape:
+        case not None as shape:
+            return shape
+¦""", "Add the missing case None", """        case None:
+            raise NotImplementedError
+"""),
+    ("""def area(shape: Shape?):
+    match shape:
+        case not Circle(0):
+            return shape
+        case Circle(_):
+            return 0
+""", None, None),
     # nothing is missing, or it can't be known
     ("""def area(shape: Shape):
     match shape:
