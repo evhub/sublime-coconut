@@ -200,6 +200,67 @@ const tests = {
         await vscode.commands.executeCommand("workbench.action.files.save");
     },
 
+    async "refactorings"() {
+        if ((process.env.COCONUT_TEST_SERVER || "bundled") !== "bundled") {
+            return;  // (older versions of 'coconut --lsp' don't have these)
+        }
+        const text = [
+            "def total(xs) = sum(map((.*2), xs)) + 1",
+            "",
+            "def longest(words):",
+            "    lengths = []",
+            "    for word in words:",
+            "        lengths.append(len(word))",
+            "    return max(lengths) + 1",
+            "",
+        ].join("\n");
+        const file = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, "refactored.coco");
+        fs.writeFileSync(file, text);
+        const doc = await vscode.workspace.openTextDocument(file);
+        const editor = await vscode.window.showTextDocument(doc);
+        const select = (from, to) => { editor.selection = new vscode.Selection(from, to || from); };
+        const kinds = async (kind) => (await vscode.commands.executeCommand("vscode.executeCodeActionProvider", doc.uri, editor.selection, kind))
+            .map((action) => [action.kind.value, action.title])
+            .filter(([kind]) => !kind.includes("copilot"));  // (which VS Code itself offers)
+        // what the menus (Refactor..., which only asks for refactorings, and Quick Fix..., which asks for everything) do with the only one
+        const refactored = async (command, args, expected) => {
+            await waitFor(command + " to " + JSON.stringify(expected), async () => {
+                await vscode.commands.executeCommand(command, ...args);
+                return doc.getText().includes(expected);
+            });
+            await vscode.commands.executeCommand("undo");
+            assert.strictEqual(doc.getText(), text);
+        };
+        const pipeline = ["refactor.rewrite", "Rewrite as a pipeline"];
+        const sum = positionOf(doc, "sum(");
+        select(sum);
+        await waitFor("refactorings", async () => (await kinds()).length > 0);
+        assert.deepStrictEqual(await kinds(), [pipeline]);
+        await refactored("editor.action.refactor", [{ kind: "refactor", apply: "ifSingle" }], "def total(xs) = (xs |> map$(.*2) |> sum) + 1\n");
+        await refactored("editor.action.codeAction", [{ kind: "refactor.rewrite", apply: "first" }], "def total(xs) = (xs |> map$(.*2) |> sum) + 1\n");
+        // (extracting is for what's selected)
+        select(sum, positionOf(doc, " + 1"));
+        const extract = [["refactor.extract", "Extract variable"], ["refactor.extract", "Extract function"]];
+        assert.deepStrictEqual(await kinds(), [...extract, pipeline]);
+        assert.deepStrictEqual(await kinds("refactor"), [...extract, pipeline]);
+        assert.deepStrictEqual(await kinds("refactor.extract"), extract);
+        assert.deepStrictEqual([await kinds("quickfix"), await kinds("source"), await kinds("source.fixAll")], [[], [], []]);
+        await refactored("editor.action.refactor", [{ kind: "refactor.extract", apply: "first" }], "def total(xs) =\n    value = sum(map((.*2), xs))\n    value + 1\n");
+        select(positionOf(doc, "for word"));
+        await refactored("editor.action.refactor", [{ kind: "refactor", apply: "ifSingle" }], "    lengths = [len(word) for word in words]\n    return");
+        // they're never made on save
+        const actionsOnSave = vscode.workspace.getConfiguration("editor", doc);
+        await actionsOnSave.update("codeActionsOnSave", { "source.fixAll": "explicit" }, vscode.ConfigurationTarget.Workspace);
+        try {
+            const saved = text + "# (saved)\n";
+            await editor.edit((b) => b.insert(new vscode.Position(doc.lineCount - 1, 0), "# (saved)\n"));
+            await vscode.commands.executeCommand("workbench.action.files.save");
+            assert.strictEqual(fs.readFileSync(file, "utf8"), saved);
+        } finally {
+            await actionsOnSave.update("codeActionsOnSave", undefined, vscode.ConfigurationTarget.Workspace);
+        }
+    },
+
     async "formatting a file with a syntax error"() {
         const file = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, "broken.coco");
         fs.writeFileSync(file, "x = (\n");

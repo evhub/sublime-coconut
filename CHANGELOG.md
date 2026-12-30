@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.15.0
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev109 on.)
+
+- Refactorings, in the light bulb's menu and under Refactor..., for what's selected or what the cursor is on. They work with any version of Coconut, and in notebooks:
+  - rewrite nested calls as a pipeline (`sum(map(f, xs))` to `xs |> map$(f) |> sum`), and back;
+  - extract the selected code to a variable or a function, and replace a variable with its value;
+  - rewrite lambdas as operator sections or partials (`x => x + 1` to `(. + 1)`), and back;
+  - rewrite a loop that builds a list as a comprehension, and a function that only returns something as an assignment function (`def f(x) = x + 1`).
+
+  They never change what the code does, so when the language server can't be sure of that, they aren't offered.
+- Expanding the selection follows how Coconut reads the code: in `x and y |> f == 1`, it goes from `y` to `y |> f`, and then to `y |> f == 1`.
+- Pyright's and MyPy's messages show `and` and `or` as Coconut's operator functions `(and)` and `(or)`.
+
 ## 2.14.0
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev101 on.)
