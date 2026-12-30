@@ -17,10 +17,13 @@ from coconut_ls import resolve
 from coconut_ls.cli import Engine
 from coconut_ls.compiler import compile_coconut, lint_compiled
 from coconut_ls.intel import Analyzer, jedi_available
+from coconut_ls.refactor import Refactorer
 from coconut_ls.resolve import Cancelled
+from coconut_ls.scopes import FileScopes, Reader
+from coconut_ls.server import to_text_edits
 from lsp_client import (
     BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_explains_keyword_names, coconut_finds_all_errors, coconut_has_case_data,
-    coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
+    coconut_has_matches_sections, coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
 )
 
 # (finding what names are has a time limit, which these tests shouldn't depend on when the computer is busy)
@@ -2747,6 +2750,215 @@ def area(shape: Shape) -> float:
     assert "shapes.coco: " not in server.call_tool("coconut_missing_cases", {"path": str(tmp_path / "shapes.coco")})["content"][0]["text"]
 
 
+# (the selection is between « and », or the cursor is at |; each function that's called logs its call, which has to stay the same)
+REFACTORINGS = [
+    # rewriting nested calls as a pipeline, and back
+    ("def main(xs) = f(|map((.*2), xs))", "Rewrite as a pipeline", "def main(xs) = xs |> map$(.*2) |> f"),
+    ("def main(xs) = g(f(xs, 1), k=2).real + «f(g(1))»", "Rewrite as a pipeline", "def main(xs) = g(f(xs, 1), k=2).real + (1 |> g |> f)"),
+    # (evaluation order stays the same: what's given to a partial is evaluated after what's piped into it, unless there's a ? in it)
+    ("def main(xs) = f(|xs[0], g(xs[1]), *xs)", "Rewrite as a pipeline", None),
+    ("def main(xs) = f(|g(xs[1]), 1, 2)", "Rewrite as a pipeline", "def main(xs) = xs[1] |> g |> f$(?, 1, 2)"),
+    ("def main(xs) = f(|g(xs[1]), xs[0])", "Rewrite as a pipeline", None),
+    ("def main(xs) = xs |> |f$(1, k=3) |> g", "Rewrite as nested calls", "def main(xs) = g(f(1, xs, k=3))"),
+    ("def main(xs) = 1 + (xs |*> |f$(g(1)) |> .real)", "Rewrite as nested calls", "def main(xs) = 1 + f(g(1), *xs).real"),
+    ("def main(xs) = xs[0] if xs else 1 |> |f", "Rewrite as nested calls", "def main(xs) = xs[0] if xs else f(1)"),
+    ("def main(xs) = f(1) |> |f$(?, g(2))", "Rewrite as nested calls", None),
+    ("def main(xs) = xs |> |(x => f(x))", "Rewrite as nested calls", None),
+    # (this section would need its own parentheses)
+    ("def main(xs) = xs |> |filter$(. matches 1) |> list", "Rewrite as nested calls", None),
+    # (comments are kept, or nothing's offered)
+    ("def main(xs) = f(  # this\n    |g(1))", "Rewrite as a pipeline", None),
+    # extracting a variable
+    ("def main(xs):\n    if xs:\n        return f(1, «xs[0] + 2 *\n            xs[1]»)  # why", "Extract variable", """\
+def main(xs):
+    if xs:
+        value = (xs[0] + 2 *
+            xs[1])
+        return f(1, value)  # why"""),
+    ("def main(xs) = f(«g(xs)», 2)", "Extract variable", "def main(xs) =\n    value = g(xs)\n    f(value, 2)"),
+    ("def main(xs) = f((«x => g(x)»)(1))", "Extract variable", "def main(xs) =\n    value = x => g(x)\n    f((value)(1))"),
+    ("def main(xs):\n    value = 1\n    return f(value + «xs[0]»)", "Extract variable", "def main(xs):\n    value = 1\n    value2 = xs[0]\n    return f(value + value2)"),
+    # (but not if it'd be evaluated earlier than something that matters, more or less often, or somewhere else)
+    ("def main(xs) = f(g(1), «g(2)»)", "Extract variable", None),
+    ("def main(xs) = f((y := 1), «(y, 2)»)", "Extract variable", None),
+    ("def main(xs) = xs |> f |> (. + «xs[0]»)", "Extract variable", None),
+    ("def main(xs) = f(1 if xs else «g(2)»)", "Extract variable", None),
+    ("def main(xs):\n    async def g(x) = await «f(x)»\n    return 1", "Extract variable", None),
+    ("def main(xs):\n    match xs:\n        case «list(y)»:\n            match y:\n                case [z]: return f(z)", "Extract variable", None),
+    ("def main(xs) = xs and «g(2)»", "Extract variable", None),
+    ("def main(xs):\n    while f(«g(xs)») > 100: pass", "Extract variable", None),
+    ("def main(xs) = [«g(x)» for x in xs]", "Extract variable", None),
+    ("def main(xs) = (x => «g(x)»)(1)", "Extract variable", None),
+    ("def main(xs) = 1 + «2 + f»(3)", "Extract variable", None),
+    # (or if it's what a comment says to ignore something about)
+    ("def main(xs):\n    return f(«xs[0]»)  # type: ignore[index]", "Extract variable", None),
+    # extracting a function from an expression
+    ("# main\ndef main(xs):\n    n = f(1)\n    return g(«xs[0] * n - len(xs)»)", "Extract function", """\
+def new_function(xs, n) = xs[0] * n - len(xs)
+
+
+# main
+def main(xs):
+    n = f(1)
+    return g(new_function(xs, n))"""),
+    ("def main(xs) = [«f(x, xs[0])» for x in xs]", "Extract function", "def new_function(x, xs) = f(x, xs[0])\n\n\ndef main(xs) = [new_function(x, xs) for x in xs]"),
+    ("def main(xs) = f(sum(x + i for i, x in «enumerate(xs)»), 2)", "Extract function", "def new_function(xs) = enumerate(xs)\n\n\ndef main(xs) = f(sum(x + i for i, x in new_function(xs)), 2)"),
+    ("def main(xs) = f(sum(x + i for i, «x in enumerate(xs)»), 2)", "Extract function", None),
+    ("def main(xs):\n    y = f(z) where:\n        «z = g(xs)»\n    return y", "Extract function", None),
+    ("def main(xs):\n    data P(x)\n    p = P(xs)\n    assert xs is xs and «p `.x = 2` == P(2)»", "Extract function", """\
+def new_function(p, P) = p `.x = 2` == P(2)
+
+
+def main(xs):
+    data P(x)
+    p = P(xs)
+    assert xs is xs and new_function(p, P)"""),
+    ('def main(xs) = xs |> map$(str) |> filter$(. not matches "1" | «"2" + _») |> list', "Extract function", None),
+    ("operator >>-\ndef x >>- h = h(x)\ndef main(xs) = list«»(xs >>- y => map(f, y))", "Rewrite as a pipeline", None),
+    ("operator >>-\ndef x >>- h = h(x)\ndef main(xs) = «list(sorted(xs >>- y => map(f, y)))»", "Rewrite as a pipeline", "operator >>-\ndef x >>- h = h(x)\ndef main(xs) = (xs >>- y => map(f, y)) |> sorted |> list"),
+    ("def main(xs):\n    |h = def x => x\n    return len([h, 3])", "Inline variable", "def main(xs):\n    return len([(def x => x), 3])"),
+    ("recursive def main(xs) = len(xs |> filter$((|. > 1)) |> list) if len(xs) < 9 else main([])", "Rewrite as a lambda", None),
+    ('__all__ = «["main"]»\ndef main(xs) = 1', "Extract function", None),
+    # (or from statements)
+    ("def main(xs):\n    total = 0\n    «for x in xs:\n        total += f(x)\n        # the last one\n        last = g(x)\n    total *= 2»\n    return total", "Extract function", """\
+def new_function(xs, total):
+    for x in xs:
+        total += f(x)
+        # the last one
+        last = g(x)
+    total *= 2
+    return total
+
+
+def main(xs):
+    total = 0
+    total = new_function(xs, total)
+    return total"""),
+    ("def main(xs):\n    if xs:\n        «y = f(xs[0])\n        return g(y)»\n    return 1", "Extract function", """\
+def new_function(xs):
+    y = f(xs[0])
+    return g(y)
+
+
+def main(xs):
+    if xs:
+        return new_function(xs)
+    return 1"""),
+    # (but not if they might not return, might not assign to what's used later, or assign to what isn't their own)
+    ("def main(xs):\n    «if xs:\n        return f(1)\n    y = 1»\n    return y", "Extract function", None),
+    ("def main(xs):\n    y = 1\n    for x in xs:\n        «if x: break\n        y = 2»\n    return y", "Extract function", None),
+    ("def main(xs):\n    «if xs[0]:\n        y = f(1)»\n    return f(1) if xs[1] else y", "Extract function", None),
+    ("def main(xs):\n    y = 1\n    def inner():\n        nonlocal y\n        «y = f(y)»\n        return y\n    return inner()", "Extract function", None),
+    ("def main(xs) = list(ys(xs))\ndef ys(xs):\n    «yield f(1)»", "Extract function", None),
+    ("def main(xs):\n    if not xs:\n        return f(1)\n    «return main(xs[1:])»", "Extract function", None),
+    # inlining a variable
+    ("def main(xs):\n    |y = xs[0] + 1  \n    return f(y * 2)", "Inline variable", "def main(xs):\n    return f((xs[0] + 1) * 2)"),
+    ("def main(xs):\n    y = 2\n    for x in xs:\n        f(x, |y)\n    return g(y)", "Inline variable", "def main(xs):\n    for x in xs:\n        f(x, 2)\n    return g(2)"),
+    ("def main(xs):\n    |y = g(1)\n    return f(f(2), y)", "Inline variable", None),
+    ("def main(xs):\n    |y = g(1)\n    return y + y", "Inline variable", None),
+    ("def main(xs):\n    |y = xs[0]\n    xs[0] = 5\n    return y", "Inline variable", None),
+    ("def main(xs):\n    |y = 1\n    y += 1\n    return y", "Inline variable", None),
+    ("def main(xs):\n    |y = g(1)\n    return [y for _ in xs]", "Inline variable", None),
+    # lambdas, and operator sections and partials
+    ("def main(xs) = xs |> map$(|. + 1) |> list", "Rewrite as nested calls", "def main(xs) = list(map((. + 1), xs))"),
+    ("def main(xs) = xs |> map$(|. + 1) |> list", "Rewrite as a lambda", "def main(xs) = xs |> map$(x => x + 1) |> list"),
+    ("def main(xs) = xs |> reduce$|(+)", "Rewrite as nested calls", "def main(xs) = reduce((+), xs)"),
+    ("operator !!\n(!!) = f\ndef main(xs) = xs |> map$|(!!) |> list", "Rewrite as nested calls", "operator !!\n(!!) = f\ndef main(xs) = list(map((!!), xs))"),
+    ("def main(xs) = xs |> map$(«. + 1») |> list", "Extract variable", None),
+    ("def main(xs) = xs |> map$(|x => x + 1) |> f", "Rewrite as an operator section or partial", "def main(xs) = xs |> map$(. + 1) |> f"),
+    ("def main(xs) = xs |> map$(x => |f(1, x)) |> list", "Rewrite as an operator section or partial", "def main(xs) = xs |> map$(f$(1)) |> list"),
+    ("def main(xs) = sorted(xs, key=x => |x.real)", "Rewrite as an operator section or partial", "def main(xs) = sorted(xs, key=.real)"),
+    ("def main(xs) = xs |> map$(|x => x + f(1)) |> list", "Rewrite as an operator section or partial", None),
+    ("def main(xs) = xs |> map$(|x => x + x) |> list", "Rewrite as an operator section or partial", None),
+    ("def h(x):\n    global N\n    N = x\n    return x\ndef main(xs) = h(2) |> (|x => N * x)", "Rewrite as an operator section or partial", None),
+    ("def main(xs) = xs |> filter$(|x => not x) |> list", "Rewrite as an operator section or partial", None),
+    ("def main(xs) = xs |> map$((|1 - .)) |> list", "Rewrite as a lambda", "def main(xs) = xs |> map$(x => 1 - x) |> list"),
+    # comprehensions
+    ("def main(xs):\n    ys = []\n    |for x in xs:\n        if f(x) > 1:\n            ys.append(g(x))\n    return ys", "Rewrite as a comprehension", "def main(xs):\n    ys = [g(x) for x in xs if f(x) > 1]\n    return ys"),
+    ("def main(xs):\n    ys = []\n    |for x in xs:\n        ys.append(g(x))\n    return ys, x", "Rewrite as a comprehension", None),
+    ("def main(xs):\n    x = 1\n    for _ in range(2):\n        f(x)\n        ys = []\n        |for x in xs:\n            ys.append(g(x))\n    return ys", "Rewrite as a comprehension", None),
+    ("def main(xs):\n    ys = []\n    |for x in xs:\n        ys.append(len(ys))\n    return ys", "Rewrite as a comprehension", None),
+    # assignment functions
+    ("def |main(xs):\n    return f(1), g(2)", "Rewrite as an assignment function", "def main(xs) = (f(1), g(2))"),
+    ("def |main(xs):\n    if len(xs) > 9:\n        return f(1)\n    else:\n        return xs[0] or g(2)", "Rewrite as an assignment function", "def main(xs) = f(1) if len(xs) > 9 else xs[0] or g(2)"),
+    ("def |main(xs):\n    # why\n    return f(1)", "Rewrite as an assignment function", None),
+]
+
+
+@pytest.mark.parametrize("text, title, expected", REFACTORINGS)
+def test_refactorings(text, title, expected):
+    marks = [m.start() for m in re.finditer(r"[«»]", text)] if "«" in text else [re.search(r"(?<!\|)\|(?![*>|])", text).start()] * 2
+    before = text[:marks[0]] + text[marks[0] + 1:marks[1]] + text[marks[1] + 1:]
+    reader = Reader(before)
+    start, end = [(text.count("\n", 0, mark), len(text[:mark].split("\n")[-1])) for mark in marks]
+    if marks[0] != marks[1] and start[0] == end[0]:
+        end = (end[0], end[1] - 1)
+    actions = dict(
+        (found, apply_edits(before, to_text_edits(edits)))
+        for found, _, edits in Refactorer(reader, lambda: FileScopes(before, reader)).actions(start, end, lambda kind: True)
+    )
+    assert actions.get(title) == expected, actions
+
+    from coconut.api import get_state, parse, setup
+    if not coconut_compiles(before) or "(. matches" in before and not coconut_has_matches_sections():
+        return  # (this is syntax that the installed Coconut doesn't have)
+    state = get_state()
+    setup(target="sys", state=state)
+
+    def run(code):
+        """What a program returns, and the calls it makes."""
+        calls = []
+
+        def logged(name):
+            def function(*args, **kwargs):
+                args = [list(arg) if hasattr(arg, "__iter__") else arg for arg in args]
+                calls.append((name, args, sorted(kwargs.items())))
+                return len(calls) + sum(sum(arg) if isinstance(arg, list) else arg for arg in args)
+            return function
+
+        namespace = {"f": logged("f"), "g": logged("g")}
+        exec(compile(parse(code, state=state), "<refactored>", "exec"), namespace)
+        return namespace["main"]([3, 1, 2]), calls
+
+    # none of the actions that are offered change what the code does
+    expected_result = run(before)
+    for after in actions.values():
+        assert run(after) == expected_result, after
+
+
+def test_refactoring_actions(client, project):
+    kinds = client.init_result["capabilities"]["codeActionProvider"]["codeActionKinds"]
+    assert set(["refactor.extract", "refactor.inline", "refactor.rewrite"]) <= set(kinds)
+    text = "from math import sqrt\r\nx = '\U0001f600', sqrt(abs(1))\r\n"
+    uri = client.open(os.path.join(project, "refactored.coco"), text)
+
+    def actions(start, end, line=1, uri=uri, **context):
+        return dict((action["title"], action) for action in client.request("textDocument/codeAction", {
+            "textDocument": td(uri), "range": rng(line, start, line, end), "context": dict(context, diagnostics=[]),
+        }))
+
+    # (in UTF-16 columns, and with the line endings that the file has)
+    found = actions(10, 22)
+    assert [(action["kind"], title) for title, action in found.items()] == [
+        ("refactor.extract", "Extract variable"), ("refactor.extract", "Extract function"), ("refactor.rewrite", "Rewrite as a pipeline"),
+    ]
+    assert found["Extract variable"]["edit"]["changes"][uri] == [
+        {"range": rng(1, 0, 1, 0), "newText": "value = sqrt(abs(1))\r\n"}, {"range": rng(1, 10, 1, 22), "newText": "value"},
+    ]
+    assert found["Rewrite as a pipeline"]["edit"]["changes"][uri] == [{"range": rng(1, 10, 1, 22), "newText": "1 |> abs |> sqrt"}]
+    # only what's asked for is found
+    assert list(actions(10, 22, only=["refactor"])) == list(found)
+    assert list(actions(10, 22, only=["refactor.extract"])) == ["Extract variable", "Extract function"]
+    assert list(actions(10, 22, only=["refactor.extract.function"])) == []
+    assert list(actions(10, 22, only=["quickfix"])) == list(actions(10, 22, only=["source.fixAll"])) == list(actions(10, 22, only=["refactor.inline"])) == []
+    # extracting is only for what's selected
+    assert list(actions(16, 16)) == ["Rewrite as a pipeline"]
+    # nothing is offered for code that doesn't compile
+    broken_uri = client.open(os.path.join(project, "refactored_broken.coco"), "x = abs(abs(1))\ny = 5 5\n")
+    client.request("coconut/compiled", {"textDocument": td(broken_uri)})
+    assert not actions(4, 15, line=0, uri=broken_uri)
+
+
 IMPORTABLE = {
     "app/__init__.coco": "",
     "app/models/__init__.coco": "from app.models.users import User\n",
@@ -3322,6 +3534,8 @@ def test_folding_ranges(project):
 SELECTIONS = [
     ("total = scale * area(sh|ape, by=2) + 1", ["shape", "shape, by=2", "(shape, by=2)", "area(shape, by=2)", "scale * area(shape, by=2)", "scale * area(shape, by=2) + 1"]),
     ("xs |> map$(f|n) |> list", ["fn", "(fn)", "map$(fn)"]),
+    # (pipes bind more tightly than comparisons and and)
+    ("x and y| |> f == 1", ["y", "y |> f", "y |> f == 1", "x and y |> f == 1"]),
     ("return [x.na|me for x in xs if x]", ["name", "x.name", "x.name for x in xs if x", "[x.name for x in xs if x]"]),
     ("print('it is | big', y)", ["it is  big", "'it is  big'", "'it is  big', y", "('it is  big', y)"]),
     ("x = 1  # so|me words", ["some", "some words", "# some words"]),
@@ -3338,7 +3552,7 @@ def test_selection_ranges(project):
     try:
         assert client.init_result["capabilities"]["selectionRangeProvider"]
         for i, (text, expected) in enumerate(SELECTIONS):
-            before, after = text.split("|", 1) if "xs |>" not in text else ("xs |> map$(f", "n) |> list")
+            before, after = re.split(r"\|(?!>)", text, maxsplit=1)
             text = before + after
             uri = client.open(os.path.join(project, "selected{i}.coco".format(i=i)), text)
             lines = before.split("\n")

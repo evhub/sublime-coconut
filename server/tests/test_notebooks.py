@@ -258,15 +258,15 @@ def test_notebook_errors(tmp_path):
 def test_notebook_code_actions(tmp_path):
     client = LspClient(str(tmp_path))
     try:
-        cells = ["import os", "x = '\U0001f600'; Path(x)\r\ny = u'd'", "%%time\nPath(1)", "union A:\n    data B()\n    data C()", "def f(a: A) = match a:\n    case B() = 1"]
+        cells = ["import os", "x = '\U0001f600'; Path(x)\r\ny = u'd'", "%%time\nPath(1)", "union A:\n    data B()\n    data C()", "def f(a: A) = match a:\n    case B() = 1", "# g\ndef g(y): return abs(y) + f(A())\nx = abs(1)\nx", "%time abs(1)\n%time abs(2)"]
         notebook = Notebook(client, tmp_path / "notebook.ipynb", cells)
         assert notebook.diagnostics() == [(1, 0, 10, "found undefined name 'Path'"), (1, 1, 4, "found Python-2-style unicode string"), (2, 1, 0, "found undefined name 'Path'")]
 
-        def actions(i, **context):
+        def actions(i, selection=rng(0, 0, 5, 0), **context):
             """What each action changes the cell to."""
             diagnostics = notebook.shown.get(notebook.cells[i], [])
             found = {}
-            for action in notebook.request("codeAction", i, range=rng(0, 0, 5, 0), context=dict(context, diagnostics=diagnostics)):
+            for action in notebook.request("codeAction", i, range=selection, context=dict(context, diagnostics=diagnostics)):
                 assert all(diagnostic in diagnostics for diagnostic in action.get("diagnostics", []))
                 (uri, edits), = action["edit"]["changes"].items()
                 assert uri == notebook.cells[i], action
@@ -283,6 +283,15 @@ def test_notebook_code_actions(tmp_path):
         assert actions(2)["Import 'Path' from 'pathlib'"] == "%%time\nfrom pathlib import Path\n\nPath(1)"
         assert actions(2, only=["source.fixAll"]) == {}
         assert actions(4) == {"Add the missing case C()": cells[4] + "\n    case C() = (raise)(NotImplementedError())"}
+        # (for the 0, 0 to 5, 0 that's selected)
+        assert actions(5) == actions(6) == {}
+        # refactorings only change the cell that they're in, and nothing in it that isn't Coconut
+        assert actions(5, selection=rng(1, 17, 1, 23)) == {
+            "Extract function": "def new_function(y) = abs(y)\n\n\n" + cells[5].replace("abs(y)", "new_function(y)"),
+            "Rewrite as a pipeline": cells[5].replace("abs(y)", "(y |> abs)"),
+        }
+        assert list(actions(5, selection=rng(2, 0, 2, 10))) == ["Extract function"]
+        assert actions(5, selection=rng(2, 0, 3, 1)) == actions(6, selection=rng(0, 6, 0, 12)) == {}
     finally:
         client.close()
 

@@ -13,6 +13,7 @@
   - document outline and workspace symbol search, folding, and expanding the selection to what's around it;
   - semantic highlighting (names are colored by what they are) and inlay hints with the types of names that patterns and annotated functions give;
   - quick fixes to make the changes that the compiler suggests (also all at once, or on save), import undefined names, remove unused imports, or suppress a warning with `# NOQA`, and an action that adds the cases that a `match` or `case def` is missing;
+  - refactorings that never change what the code does: rewrite nested calls as a pipeline (and back), extract a variable or function, inline a variable, and rewrite lambdas as operator sections or partials (and back), loops as comprehensions, and functions as assignment functions;
   - formatting with Coconut's formatter (`coconut --format`), with versions of Coconut that have one.
 - **Jupyter notebooks** (VS Code): all of the above also works in the Coconut cells of notebooks, and across them (see [below](#jupyter-notebooks)).
 - **Commands** (VS Code) to show the compiled Python side by side, run or compile the current file, and run cells, selections, and statements in the Coconut interpreter.
@@ -101,7 +102,7 @@ Installing Coconut also installs a Coconut kernel for Jupyter. To use it, instal
 
 The Coconut cells of a notebook are analyzed together, in the order that they're in in the notebook:
 
-- Errors, completions, hover information, go to definition, find references, rename, quick fixes, and so on work in cells as they do in files, and across cells. An error in one cell doesn't take anything away from the others.
+- Errors, completions, hover information, go to definition, find references, rename, quick fixes, refactorings, and so on work in cells as they do in files, and across cells. An error in one cell doesn't take anything away from the others.
 - `%magics`, `!commands`, and `obj?` aren't errors, and neither is what's only normal in notebooks, such as `await` outside of a function, imports that aren't used yet, or using a name that a later cell defines.
 - `Coconut: Show Compiled Python` shows the compiled Python for the whole notebook.
 - To format a notebook whenever you save it, turn on `notebook.formatOnSave.enabled`.

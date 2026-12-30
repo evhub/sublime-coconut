@@ -276,3 +276,9 @@ def coconut_compiles(code):
     """Whether the installed Coconut can compile the given code (as a way to tell whether it has some syntax)."""
     from coconut_ls.compiler import compile_coconut
     return not any(diag["severity"] == 1 for diag in compile_coconut(code)["diagnostics"])
+
+
+def coconut_has_matches_sections():
+    """Whether the installed Coconut has sections like (. matches 1), which older versions take for something else."""
+    from coconut_ls.compiler import compile_coconut
+    return "attrgetter" not in (compile_coconut("(. matches 1)")["compiled"] or "").split("# Compiled Coconut:")[-1]
