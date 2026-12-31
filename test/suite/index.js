@@ -238,12 +238,18 @@ const tests = {
             .filter(([kind]) => !kind.includes("copilot"));  // (which VS Code itself offers)
         // what the menus (Refactor..., which only asks for refactorings, and Quick Fix..., which asks for everything) do with the only one
         const refactored = async (command, args, expected) => {
+            const { anchor, active } = editor.selection;
             await waitFor(command + " to " + JSON.stringify(expected), async () => {
                 await vscode.commands.executeCommand(command, ...args);
+                // (which finishes before the change is made, and doing it again before then would race with it and could change it back)
+                for (let i = 0; i < 50 && doc.getText() === text; i++) {
+                    await sleep(100);
+                }
                 return doc.getText().includes(expected);
             });
             await vscode.commands.executeCommand("undo");
-            assert.strictEqual(doc.getText(), text);
+            await waitFor("undoing " + command, () => doc.getText() === text);
+            await select(anchor, active);
         };
         const pipeline = ["refactor.rewrite", "Rewrite as a pipeline"];
         const sum = positionOf(doc, "sum(");
