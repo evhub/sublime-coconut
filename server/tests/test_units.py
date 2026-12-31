@@ -480,6 +480,23 @@ STRING_PATTERN_TYPECHECK_MESSAGES = [
         string_pattern_message("Literal['a', 'b']") + "  [arg-type]",
     ),
 ]
+NEWEST_TYPECHECK_MESSAGES = [
+    (
+        'Argument 1 to "must_not_be_text_in_expr" has incompatible type "MatchedText[str]"; expected "MatchedText[object] | None"  [arg-type]',
+        string_pattern_message("str") + "  [arg-type]",
+    ),
+    # (update sections)
+    (
+        'Argument of type "Literal[2]" cannot be assigned to parameter "_coconut_new_value" of type "str" in function "__call__"\n  "Literal[2]" is not assignable to "str"',
+        'update gives something of type "str" a value of type "Literal[2]"\n  "Literal[2]" is not assignable to "str"',
+    ),
+    (
+        'Argument 1 to "__call__" of "_coconut_update_target_t" has\nincompatible type "int"; expected "str"  [arg-type]',
+        'update gives something of type "str" a value of type "int"  [arg-type]',
+    ),
+    # (the variables of comprehensions made out of map and filter)
+    ('"_coconut_comp_x" is not defined, but "_coconut_comp_1_y" is', '"x" is not defined, but "y" is'),
+]
 
 # (from Coconut's test_typecheck_messages)
 FOREIGN_TYPECHECK_MESSAGES = [
@@ -559,7 +576,7 @@ def f(v):
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES + STRING_PATTERN_TYPECHECK_MESSAGES + FOREIGN_TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES + STRING_PATTERN_TYPECHECK_MESSAGES + NEWEST_TYPECHECK_MESSAGES + FOREIGN_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
@@ -780,6 +797,7 @@ def test_typecheck_messages_match_coconut():
         + (SECTION_TYPECHECK_MESSAGES if hasattr(coconut_messages, "CopiedErrors") else [])
         + (DATA_METHOD_TYPECHECK_MESSAGES if hasattr(coconut_messages, "tuple_method_hints") else [])
         + (STRING_PATTERN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "text_check_regexes") else [])
+            + (NEWEST_TYPECHECK_MESSAGES if hasattr(coconut_messages, "comp_var_regex") else [])
         + (FOREIGN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "no_method_regexes") else [])
     ):
         assert clean_message(message) == coconut_messages.clean_message(message), message

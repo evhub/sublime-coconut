@@ -96,6 +96,21 @@ def tool(mcp, name, **args):
     return result["content"][0]["text"], result["isError"]
 
 
+@needs_formatter
+def test_mcp_encoding(tmp_path):
+    # what an agent sends is in UTF-8, whatever encoding Python uses by default (e.g. on Windows)
+    env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+    # (\u0141 has a byte in UTF-8 that isn't anything in cp1252)
+    code = "x  = '\u2192\u0141'\n"
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "coconut_format", "arguments": {"code": code}}}
+    out = subprocess.run(
+        [sys.executable, SERVER, "mcp"], input=json.dumps(message, ensure_ascii=False).encode("utf-8") + b"\n", env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+    ).stdout
+    result = json.loads(out.decode("utf-8"))["result"]
+    assert not result["isError"] and "x = '\u2192\u0141'" in result["content"][0]["text"], result
+
+
 def test_mcp_tools_list(mcp):
     names = [t["name"] for t in mcp("tools/list")["result"]["tools"]]
     assert names == ["coconut_check", "coconut_compile", "coconut_format", "coconut_docs", "coconut_hover",
@@ -118,7 +133,7 @@ def test_mcp_compile(mcp):
     text, err = tool(mcp, "coconut_compile", code="x = [1, 2] |> map$(.+1) |> list\n")
     assert not err
     assert "Coconut Header" not in text and "(line in Coconut source)" not in text
-    assert "map" in text and "list" in text
+    assert "x = " in text and "|>" not in text, text
     text, err = tool(mcp, "coconut_compile", code="x = (\n")
     assert err and "doesn't compile" in text
 

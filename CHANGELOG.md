@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.15.1
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev120 on.)
+
+- Fixes for Windows: the MCP server reads and writes UTF-8 whatever the system's encoding is, checking code that isn't in a file with type checking on works, and a compiled file that a type checker is reading is replaced once that's done with it, rather than that being an error.
+- The `coconut_ls` commands show characters that the output's encoding doesn't have as escapes, rather than failing.
+- Clearer type checking messages: updating a field in an update section with a value of the wrong type says so, and the names that Coconut gives the variables of the comprehensions that it compiles pipelines to are shown as they're written.
+
 ## 2.15.0
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev109 on.)

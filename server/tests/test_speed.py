@@ -42,6 +42,40 @@ def set_age(path, seconds):
     os.utime(str(path), (then, then))
 
 
+def test_overlay_file_in_use(tmp_path, monkeypatch):
+    # what another process, such as a type checker, is reading can't be replaced on Windows, and so gets replaced later instead
+    from coconut_ls.overlay import Overlay
+    root = tmp_path / "proj"
+    write_files(root, {"main.coco": "import a\n", "a.coco": "x = 1\n"})
+    overlay = Overlay(lambda code: "# compiled\n" + code, str(tmp_path / "mirror"))
+
+    def prepare():
+        overlay.prepare(str(root / "main.coco"), "import a\n", [str(root)])
+        mirrored = Path(overlay.mirror_path(str(root / "a.coco"), [str(root)]))
+        assert not list(mirrored.parent.glob("*.tmp"))
+        return mirrored.read_text()
+
+    assert prepare() == "# compiled\nx = 1\n"
+    (root / "a.coco").write_text("x = 22\n")
+    set_age(root / "a.coco", 60)
+    with monkeypatch.context() as patched:
+        def replace(old, new):
+            raise PermissionError(13, "Access is denied", old, 5, new)
+        patched.setattr(os, "replace", replace)
+        assert prepare() == "# compiled\nx = 1\n"
+    assert prepare() == "# compiled\nx = 22\n"
+
+
+def test_overlay_windows_file_names(tmp_path, monkeypatch):
+    # what the MCP server calls code that isn't in a file can't be the name of a file on Windows
+    from coconut_ls import overlay as overlay_module
+    monkeypatch.setattr(overlay_module, "WINDOWS", True)
+    overlay = overlay_module.Overlay(lambda code: "# compiled\n" + code, str(tmp_path / "mirror"))
+    path = str(tmp_path / "<code>.coco")
+    mirrored = Path(overlay.mirror_path(path, [str(tmp_path)]))
+    assert mirrored.name == "_code_.py" and mirrored.parent.parent == tmp_path / "mirror"
+
+
 def test_overlay_is_kept(tmp_path):
     from coconut_ls.overlay import Overlay
     root, base_dir = tmp_path / "project", tmp_path / "mirror"
