@@ -218,7 +218,21 @@ const tests = {
         fs.writeFileSync(file, text);
         const doc = await vscode.workspace.openTextDocument(file);
         const editor = await vscode.window.showTextDocument(doc);
-        const select = (from, to) => { editor.selection = new vscode.Selection(from, to || from); };
+        // (undoing a change also moves the selection, which can arrive here after we've already selected something else, so this checks
+        //  that what's selected stays selected)
+        const select = async (from, to) => {
+            const wanted = new vscode.Selection(from, to || from);
+            await waitFor("the selection", async () => {
+                if (editor.selection.isEqual(wanted)) {
+                    await sleep(250);
+                }
+                const selected = editor.selection.isEqual(wanted);
+                if (!selected) {
+                    editor.selection = wanted;
+                }
+                return selected;
+            });
+        };
         const kinds = async (kind) => (await vscode.commands.executeCommand("vscode.executeCodeActionProvider", doc.uri, editor.selection, kind))
             .map((action) => [action.kind.value, action.title])
             .filter(([kind]) => !kind.includes("copilot"));  // (which VS Code itself offers)
@@ -233,20 +247,20 @@ const tests = {
         };
         const pipeline = ["refactor.rewrite", "Rewrite as a pipeline"];
         const sum = positionOf(doc, "sum(");
-        select(sum);
+        await select(sum);
         await waitFor("refactorings", async () => (await kinds()).length > 0);
         assert.deepStrictEqual(await kinds(), [pipeline]);
         await refactored("editor.action.refactor", [{ kind: "refactor", apply: "ifSingle" }], "def total(xs) = (xs |> map$(.*2) |> sum) + 1\n");
         await refactored("editor.action.codeAction", [{ kind: "refactor.rewrite", apply: "first" }], "def total(xs) = (xs |> map$(.*2) |> sum) + 1\n");
         // (extracting is for what's selected)
-        select(sum, positionOf(doc, " + 1"));
+        await select(sum, positionOf(doc, " + 1"));
         const extract = [["refactor.extract", "Extract variable"], ["refactor.extract", "Extract function"]];
         assert.deepStrictEqual(await kinds(), [...extract, pipeline]);
         assert.deepStrictEqual(await kinds("refactor"), [...extract, pipeline]);
         assert.deepStrictEqual(await kinds("refactor.extract"), extract);
         assert.deepStrictEqual([await kinds("quickfix"), await kinds("source"), await kinds("source.fixAll")], [[], [], []]);
         await refactored("editor.action.refactor", [{ kind: "refactor.extract", apply: "first" }], "def total(xs) =\n    value = sum(map((.*2), xs))\n    value + 1\n");
-        select(positionOf(doc, "for word"));
+        await select(positionOf(doc, "for word"));
         await refactored("editor.action.refactor", [{ kind: "refactor", apply: "ifSingle" }], "    lengths = [len(word) for word in words]\n    return");
         // they're never made on save
         const actionsOnSave = vscode.workspace.getConfiguration("editor", doc);
