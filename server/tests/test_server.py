@@ -23,7 +23,7 @@ from coconut_ls.scopes import FileScopes, Reader
 from coconut_ls.server import to_text_edits
 from lsp_client import (
     BROKEN_COCONUT, BROKEN_COCONUT_ERROR, LspClient, LspError, coconut_collects_strict_errors, coconut_compiles, coconut_explains_keyword_names, coconut_finds_all_errors, coconut_has_case_data,
-    coconut_has_matches_sections, coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
+    coconut_has_matches_sections, coconut_has_project_config, coconut_has_union, coconut_knows_init_files, coconut_lists_redefined_builtins, coconut_says_what_turned_on, coconut_suggests_fixes, make_coconut_venv, make_venv, without_virtual_env,
 )
 
 # (finding what names are has a time limit, which these tests shouldn't depend on when the computer is busy)
@@ -232,6 +232,18 @@ def test_suggested_fixes(client, project):
     assert apply_edits(text, remove["edit"]["changes"][uri]) == "x = 1\n"
 
 
+def test_pure_setting(client, project):
+    client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"pure": True}}})
+    try:
+        uri = client.open(os.path.join(project, "impure.coco"), "def total(xs):\n    acc = []\n    acc.append(sum(xs))\n    return acc\n")
+        mutating = [d["message"] for d in client.diagnostics(uri) if "mutating method" in d["message"]]
+        if coconut_says_what_turned_on():
+            assert len(mutating) == 1 and "(turn off 'pure' in your editor's settings to dismiss)" in mutating[0], mutating
+    finally:
+        client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"pure": False}}})
+    assert not any("mutating method" in d["message"] for d in client.diagnostics(uri))
+
+
 @pytest.mark.skipif(not coconut_has_project_config(), reason="needs a version of Coconut with project configuration")
 def test_project_config(tmp_path):
     # the [tool.coconut] configuration in pyproject.toml, which the editor's target takes precedence over
@@ -240,7 +252,9 @@ def test_project_config(tmp_path):
     (tmp_path / "pyproject.toml").write_text('[tool.coconut]\npure = true\ntarget = "2.7"\n')
     client = LspClient(str(tmp_path))
     try:
-        assert any("mutating method" in d["message"] for d in client.diagnostics(client.open(str(tmp_path / "impure.coco"), impure)))
+        mutating, = [d["message"] for d in client.diagnostics(client.open(str(tmp_path / "impure.coco"), impure)) if "mutating method" in d["message"]]
+        if coconut_says_what_turned_on():
+            assert "(remove 'pure' from [tool.coconut] in pyproject.toml to dismiss)" in mutating, mutating
         uri = client.open(str(tmp_path / "walrus.coco"), walrus)
         assert any(d["severity"] == 1 for d in client.diagnostics(uri))
         client.notify("workspace/didChangeConfiguration", {"settings": {"coconut": {"target": "sys"}}})

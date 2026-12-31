@@ -22,6 +22,7 @@ from .typecheck_messages import (
     drop_covered_overload_errors,
     find_fall_through,
     get_unchecked_lines,
+    has_internal_notes,
     is_internal_note,
     mentions_internals,
     unused_ignore_comment_regex,
@@ -420,6 +421,7 @@ def parse_mypy_output(output, target, source, compiled, cwd=None):
     diagnostics = []
     seen = set()
     copied_errors = CopiedErrors()
+    hidden_notes_line = None
     matches = []
     for line in output.splitlines():
         m = MYPY_LINE_RE.match(line.strip())
@@ -442,6 +444,10 @@ def parse_mypy_output(output, target, source, compiled, cwd=None):
         if mentions_internals(message):
             continue
         cline = int(m.group("line")) - 1
+        if m.group("sev") == "error":
+            hidden_notes_line = cline if has_internal_notes(message) else None
+        elif cline == hidden_notes_line and "Revealed type" not in message:
+            continue
         if is_internal_note(message, doc.compiled_lines, cline):
             continue
         col = int(m.group("col")) - 1 if m.group("col") else None

@@ -63,6 +63,10 @@ def project_settings(settings, path, explicit=()):
     except Exception:  # (older versions of Coconut have no project configuration, and what's wrong with a Coconut that can't be loaded is reported by compiling)
         return settings, []
     try:
+        from coconut.project_config import project_config_turn_off
+    except ImportError:  # (older versions of Coconut always say to remove --strict or --pure)
+        project_config_turn_off = None
+    try:
         config = find_project_config(path)
     except Exception as err:
         return settings, [{
@@ -75,8 +79,10 @@ def project_settings(settings, path, explicit=()):
     if "target" in config and "target" not in explicit:
         new["target"] = config["target"]
     for key in ("strict", "pure", "use_mypy_types"):
-        if config.get(key):
+        if config.get(key) and not new.get(key):
             new[key] = True
+            if project_config_turn_off is not None:
+                new["how_to_turn_off"] = dict(new.get("how_to_turn_off") or {}, **{key: project_config_turn_off(key)})
     return new, []
 
 
@@ -374,7 +380,8 @@ def _setup(settings):
     #  returns its own class)
     global _current_setup
     from coconut.api import setup
-    key = compile_options(settings)
+    how_to_turn_off = settings.get("how_to_turn_off") or {}
+    key = compile_options(settings) + (how_to_turn_off,)
     if key != _current_setup:
         kwargs = dict(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, minify=False)
         if key[2] and _setup_accepts("pure"):
@@ -384,6 +391,8 @@ def _setup(settings):
                 kwargs["use_mypy_types"] = True
             elif _setup_accepts("infer_variance"):
                 kwargs["infer_variance"] = False
+        if how_to_turn_off and _setup_accepts("how_to_turn_off"):
+            kwargs["how_to_turn_off"] = how_to_turn_off
         setup(**kwargs)
         _current_setup = key
 

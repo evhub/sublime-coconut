@@ -248,6 +248,15 @@ def coconut_has_project_config():
     return importlib.util.find_spec("coconut.project_config") is not None
 
 
+def coconut_says_what_turned_on():
+    """Whether the installed Coconut's messages can say where strict or pure mode was turned on."""
+    try:
+        from coconut.project_config import project_config_turn_off  # noqa
+    except Exception:
+        return False
+    return True
+
+
 def coconut_knows_init_files():
     """Whether the installed Coconut knows that relative imports in a package's __init__ file are exports rather than unused."""
     from coconut.compiler import Compiler

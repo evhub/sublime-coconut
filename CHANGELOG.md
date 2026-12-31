@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.15.4
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev131 on.)
+
+- Clearer type checking messages for compositions of functions that don't go together, as in `f ..> g`, which type checkers report from that version of Coconut on.
+- With that version, messages about strict or pure mode say where it was turned on, rather than telling you to remove a command-line flag: in your editor's settings, or in a project's `pyproject.toml`.
+- `coconut_ls docs` and the MCP server's `coconut_docs` find every feature by its name.
+- Notebooks can use custom operators with a backslash in them, such as `<\>`.
+
 ## 2.15.3
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev126 on.)

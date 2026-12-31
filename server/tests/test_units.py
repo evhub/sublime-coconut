@@ -488,6 +488,40 @@ STRING_PATTERN_TYPECHECK_MESSAGES = [
         string_pattern_message("Literal['a', 'b']") + "  [arg-type]",
     ),
 ]
+COMPOSITION_TYPECHECK_MESSAGES = [
+    # (functions that don't go together in a composition are the only ones that these can be about, and Pyright, which indents with
+    #  non-breaking spaces, can say why they don't)
+    (
+        'Argument of type "tuple[(x: int) -> int, Literal[0], Literal[False]]" cannot be assigned to parameter "_f1" of type "_coconut_then[_T@_coconut_base_compose, _U@_coconut_base_compose]" in function "_coconut_base_compose"\n\xa0\xa0Type "(x: int) -> int" is not assignable to type "(str) -> int"\n\xa0\xa0\xa0\xa0Parameter 1: type "str" is incompatible with type "int"',
+        'This composition calls "(x: int) -> int" with "str", which it doesn\'t accept\n\xa0\xa0Parameter 1: type "str" is incompatible with type "int"',
+    ),
+    (
+        'Argument of type "(x: int) -> str" cannot be assigned to parameter "_f" of type "(_T@_coconut_forward_compose) -> _U@_coconut_forward_compose" in function "_coconut_forward_compose"\n  Type "(x: int) -> str" is not assignable to type "(str) -> str"',
+        'This composition calls "(x: int) -> str" with "str", which it doesn\'t accept',
+    ),
+    (
+        'Argument of type "Literal[5]" cannot be assigned to parameter "_f0" of type "(**_P@_coconut_base_compose) -> _T@_coconut_base_compose" in function "_coconut_base_compose"\n  Type "Literal[5]" is not assignable to type "(**_P@_coconut_base_compose) -> int"',
+        'This composition calls "Literal[5]", which isn\'t a function',
+    ),
+    (
+        'Argument 2 to "_coconut_base_compose" has incompatible type "tuple[Callable[[int], int], Literal[0], Literal[False]]"; expected "tuple[Callable[[str], int], Literal[0], Literal[False]]"  [arg-type]',
+        'This composition calls "Callable[[int], int]" with "str", which it doesn\'t accept  [arg-type]',
+    ),
+    (
+        'Argument 2 to "_coconut_base_compose" has incompatible type "tuple[Callable[[int], str], Literal[0], Literal[False]]"; expected "tuple[Callable[[int], int], Literal[0], Literal[False]]"  [arg-type]',
+        'This composition needs "int" from "Callable[[int], str]", which returns something else  [arg-type]',
+    ),
+    (
+        'Argument 1 to "_coconut_back_compose" has incompatible type "Callable[[int], str]"; expected "Callable[[str], str]"  [arg-type]',
+        'This composition calls "Callable[[int], str]" with "str", which it doesn\'t accept  [arg-type]',
+    ),
+    ('Cannot infer value of type parameter "_U" of "_coconut_base_compose"  [misc]', "One of the functions in this composition can't be called with what the one before it returns  [misc]"),
+    (
+        'No overload variant of "_coconut_base_compose" matches argument types "int", "tuple[Callable[[int], str], int, bool]"  [call-overload]',
+        "One of the functions in this composition can't be called with what the one before it returns  [call-overload]",
+    ),
+]
+
 NEWEST_TYPECHECK_MESSAGES = [
     (
         'Argument 1 to "must_not_be_text_in_expr" has incompatible type "MatchedText[str]"; expected "MatchedText[object] | None"  [arg-type]',
@@ -603,10 +637,20 @@ def f(v):
 def test_typecheck_messages():
     # type checkers' messages are put in terms of the Coconut code rather than Coconut's internals
     from coconut_ls.typecheck_messages import clean_message, mentions_internals
-    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES + STRING_PATTERN_TYPECHECK_MESSAGES + NEWEST_TYPECHECK_MESSAGES + FOREIGN_TYPECHECK_MESSAGES:
+    for message, cleaned in TYPECHECK_MESSAGES + UNION_TYPECHECK_MESSAGES + NEWER_TYPECHECK_MESSAGES + SECTION_TYPECHECK_MESSAGES + DATA_METHOD_TYPECHECK_MESSAGES + STRING_PATTERN_TYPECHECK_MESSAGES + NEWEST_TYPECHECK_MESSAGES + FOREIGN_TYPECHECK_MESSAGES + COMPOSITION_TYPECHECK_MESSAGES:
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
+
+
+def test_composition_errors_are_shown_once():
+    # (from Coconut's test_typecheck_messages)
+    from coconut_ls.typecheck_messages import CopiedErrors, clean_message, has_internal_notes
+    copied_errors = CopiedErrors()
+    errs = [clean_message('Cannot infer value of type parameter "' + typevar + '" of "_coconut_base_compose"  [misc]') for typevar in ("_T", "_U")]
+    errs.append(clean_message('No overload variant of "_coconut_base_compose" matches argument type "int"  [call-overload]'))
+    assert [copied_errors.is_copy(err, "c.coco", ["f ..> g  #1"], 0) for err in errs] == [False, True, True]
+    assert all(has_internal_notes(err) for err in errs) and not has_internal_notes('"int" has no attribute "index"')
 
 
 def test_each_typecheck_error_is_shown_once():
@@ -871,5 +915,6 @@ def test_typecheck_messages_match_coconut():
         + (STRING_PATTERN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "text_check_regexes") else [])
         + (NEWEST_TYPECHECK_MESSAGES if hasattr(coconut_messages, "drop_covered_overload_errors") else [])
         + (FOREIGN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "no_method_regexes") else [])
+        + (COMPOSITION_TYPECHECK_MESSAGES if hasattr(coconut_messages, "has_internal_notes") else [])
     ):
         assert clean_message(message) == coconut_messages.clean_message(message), message
