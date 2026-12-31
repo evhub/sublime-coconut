@@ -370,11 +370,13 @@ def compile_options(settings):
 
 
 def _setup(settings):
+    # (without no_wrap, since type checkers would otherwise reject annotations that refer to what's defined later, as in a method that
+    #  returns its own class)
     global _current_setup
     from coconut.api import setup
     key = compile_options(settings)
     if key != _current_setup:
-        kwargs = dict(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, no_wrap=True, minify=False)
+        kwargs = dict(target=key[0], strict=key[1], line_numbers=True, keep_lines=False, minify=False)
         if key[2] and _setup_accepts("pure"):
             kwargs["pure"] = True
         if key[3]:
