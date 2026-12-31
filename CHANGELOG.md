@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.5
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev133 on.)
+
+- That version of Coconut suggests what undefined names might be misspellings of, as in `retrun x`, `delete x`, and `pritn(x)`, which you can use as quick fixes. Since those are only guesses, and the name might not be completely typed yet, fixing everything on save leaves them out.
+- Clearer type checking messages about `iter`, which has new arguments in that version.
+
 ## 2.15.4
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev131 on.)

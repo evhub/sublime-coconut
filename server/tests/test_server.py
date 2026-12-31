@@ -222,6 +222,13 @@ def test_suggested_fixes(client, project):
     })
     assert [a["kind"] for a in actions] == ["source.fixAll"], actions
     assert apply_edits(text, actions[0]["edit"]["changes"][uri]) == "xs = [1]\nys = xs |> map$(str) |> list\ns = fs{}\n"
+    # (but not what's only a guess, which newer Coconuts make for a name that isn't defined, since it might not be completely typed yet)
+    uri = client.open(os.path.join(project, "fix_all_guess.coco"), "def f(first) = firs\n")
+    fixes = [d["data"] for d in client.diagnostics(uri) if (d.get("data") or {}).get("fix")]
+    assert all(data["guess"] for data in fixes), fixes
+    assert not client.request("textDocument/codeAction", {
+        "textDocument": td(uri), "range": rng(0, 0, 0, 0), "context": {"diagnostics": [], "only": ["source.fixAll"]},
+    })
     # (and unnecessary from __future__ imports can be removed)
     text = "from __future__ import division  # old\nx = 1\n"
     uri = client.open(os.path.join(project, "future_import.coco"), text)
