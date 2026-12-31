@@ -496,6 +496,25 @@ NEWEST_TYPECHECK_MESSAGES = [
     ),
     # (the variables of comprehensions made out of map and filter)
     ('"_coconut_comp_x" is not defined, but "_coconut_comp_1_y" is', '"x" is not defined, but "y" is'),
+    ('No overloads for "_coconut_caught" match the provided arguments', 'No overloads for "except" match the provided arguments'),
+    (
+        'Incompatible types in capture pattern (pattern captures type "list[int]", variable has type "Iterator[int]")  [assignment]',
+        'Incompatible types in capture pattern (pattern captures type "list[int]", variable has type "Iterator[int]")  [assignment]',
+    ),
+    (
+        'Class "tuple[Any | None, Any | None, fallback=_coconut_patterns.Expected[Any, Any]]" has no attribute "value"  [misc]',
+        'Class "tuple[Any | None, Any | None, fallback=Expected[Any, Any]]" has no attribute "value"  [misc]',
+    ),
+    (
+        'No overload variant of "__call__" of "_coconut_collectby_func" matches argument types "str", "list[int]"  [call-overload]',
+        'No overload variant of "__call__" of "collectby" matches argument types "str", "list[int]"  [call-overload]',
+    ),
+    (
+        'Argument of type "int" cannot be assigned to parameter "index" of type "slice" in function "_coconut_iter_getitem"',
+        'Argument of type "int" cannot be assigned to parameter "index" of type "slice" in function "$[]"',
+    ),
+    ('Type "(_coconut_match_arg_0: Any, x: int, /) -> Any"', 'Type "(arg0: Any, x: int, /) -> Any"'),
+    ('parameter "_func" of type "_coconut_right_section[Any] | _coconut_left_section[Any]"', 'parameter "_func" of type "operator section"'),
 ]
 
 # (from Coconut's test_typecheck_messages)
@@ -580,6 +599,51 @@ def test_typecheck_messages():
         assert clean_message(message) == cleaned, message
     assert mentions_internals('"_coconut_case_def_exhaustiveness_check_0"') and mentions_internals('Import "__coconut__" could not be resolved')
     assert not mentions_internals('"is_coconut_file" is not defined')
+
+
+def test_each_typecheck_error_is_shown_once():
+    # (from Coconut's test_typecheck_messages)
+    from coconut_ls.typecheck_messages import CopiedErrors, clean_message, drop_covered_overload_errors
+    copied_errors = CopiedErrors()
+
+    def arg_err(explanation, arg="f"):
+        return f'Argument of type "{arg}" cannot be assigned to parameter "function" of type "(_T1@__new__) -> _T@map" in function "__new__"\n  {explanation}'
+    call_lines = ["map(f, xs); map(g, xs)  #1", "map(f, xs)  #2"]
+    assert [
+        copied_errors.is_copy(err, "c.coco", call_lines, i)
+        for err, i in (
+            (arg_err('Type "f" is not assignable to type "(int) -> str"'), 0),
+            (arg_err('Type "f" is not assignable to type "(_T1@__new__) -> _T@map"'), 0),
+            (arg_err('Type "g" is not assignable to type "(int) -> str"', arg="g"), 0),
+            (arg_err('Type "f" is not assignable to type "(int) -> str"'), 1),
+        )
+    ] == [False, True, False, False]
+
+    # (Pyright says both that no overload matches and what's wrong for the one that could have been meant)
+    def pyright_diag(message, start, end, file="c.py", rule="reportArgumentType"):
+        return {
+            "file": file,
+            "severity": "error",
+            "message": message,
+            "rule": rule,
+            "range": {"start": {"line": start, "character": 4}, "end": {"line": end, "character": 9}},
+        }
+    no_overloads = 'No overloads for "f" match the provided arguments'
+    covered = pyright_diag(no_overloads, 1, 3, rule="reportCallIssue")
+    explained = pyright_diag(no_overloads + "\n  Argument types: (int)", 1, 3, rule="reportCallIssue")
+    in_call = pyright_diag('Argument of type "int" cannot be assigned', 2, 2)
+    in_other_file = pyright_diag('Argument of type "int" cannot be assigned', 2, 2, file="d.py")
+    outside = pyright_diag('Argument of type "int" cannot be assigned', 4, 4)
+    assert drop_covered_overload_errors([covered, in_call]) == [in_call]
+    for kept in ([explained, in_call], [covered, in_other_file], [covered, outside], [covered]):
+        assert drop_covered_overload_errors(kept) == kept
+    # (other than for fmap, where what could have been meant is always an array)
+    covered_fmap = pyright_diag('No overloads for "fmap" match the provided arguments', 1, 3, rule="reportCallIssue")
+    not_an_array = pyright_diag('Argument of type "int" cannot be assigned to parameter "obj" of type "_coconut_array" in function "fmap"', 2, 2)
+    assert drop_covered_overload_errors([covered_fmap, not_an_array]) == [covered_fmap]
+    assert drop_covered_overload_errors([covered_fmap, not_an_array, in_call]) == [in_call]
+    assert drop_covered_overload_errors([not_an_array]) == [not_an_array]
+    assert "one (key, value) tuple at a time" in clean_message(covered_fmap["message"])
 
 
 def test_tuple_type_messages():
@@ -797,7 +861,7 @@ def test_typecheck_messages_match_coconut():
         + (SECTION_TYPECHECK_MESSAGES if hasattr(coconut_messages, "CopiedErrors") else [])
         + (DATA_METHOD_TYPECHECK_MESSAGES if hasattr(coconut_messages, "tuple_method_hints") else [])
         + (STRING_PATTERN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "text_check_regexes") else [])
-            + (NEWEST_TYPECHECK_MESSAGES if hasattr(coconut_messages, "comp_var_regex") else [])
+        + (NEWEST_TYPECHECK_MESSAGES if hasattr(coconut_messages, "drop_covered_overload_errors") else [])
         + (FOREIGN_TYPECHECK_MESSAGES if hasattr(coconut_messages, "no_method_regexes") else [])
     ):
         assert clean_message(message) == coconut_messages.clean_message(message), message

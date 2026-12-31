@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.2
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev122 on.)
+
+- Each type checking error is shown once: Pyright's repeated errors for the same argument, and its extra "No overloads for ... match the provided arguments" next to an error that says what's wrong, are left out.
+- Clearer type checking messages: errors for `fmap` say what could be wrong rather than complaining about arrays, and fewer of Coconut's internal names are shown.
+
 ## 2.15.1
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev120 on.)
