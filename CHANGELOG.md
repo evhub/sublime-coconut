@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.15.3
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev126 on.)
+
+- With type checking on, annotations that refer to something defined later (such as a method that returns its own class) are no longer reported as not defined on targets below 3.14.
+- Files in a project's `src` folder can be imported from anywhere in the project, such as from its tests, even when the project is in a subfolder of the workspace.
+- Type checkers check code as the newest Python that its target allows, as `coconut --pyright` and `coconut --mypy` do.
+- `python -m coconut_ls check --pyright` is faster on several files, since it only starts Pyright once, and `missing-cases` says what has to be imported for the cases that it suggests.
+
 ## 2.15.2
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev122 on.)
