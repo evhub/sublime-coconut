@@ -460,7 +460,7 @@ def make_parser():
     p = sub.add_parser("missing-cases", help="list the case defs and match blocks that don't handle everything that they could be given, with the cases to add")
     p.add_argument("paths", nargs="+", help="Coconut files, notebooks, or directories")
     p.add_argument("--json", action="store_true", help="output JSON")
-    p = sub.add_parser("docs", help="look up Coconut documentation for a built-in, keyword, or operator")
+    p = sub.add_parser("docs", help="look up Coconut documentation for a built-in, keyword, operator, or other feature")
     p.add_argument("query", nargs="?", default=None)
     p.add_argument("--list", action="store_true", help="list all documented names")
     p.add_argument("--json", action="store_true")
