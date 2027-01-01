@@ -277,6 +277,10 @@ tuple_method_hints = {
 own_contains_regex = re.compile(r'^(Method "__contains__" overrides class ")contains"')
 # how type checkers show the fields of a data type with its own __iter__ or __getitem__, which are just a tuple in the Coconut code
 data_fields_of_regex = re.compile(r'"(?:_coconut\.)?data_fields_of\[([^"]*)\]"')
+# how Pyright shows the Never that the type of a field that's just a generic union is in a Union with (see
+#  Compiler.recursive_union_types), which adds nothing to the type (unless Coconut puts it there, Pyright leaves it out itself)
+union_never_type = r"(?:(?:\w+\.)*_coconut_never_type_\w+|NoReturn|Never)"
+union_never_regex = re.compile(r"(?<![\w.])" + union_never_type + r" \| | \| " + union_never_type + r"(?![\w.\[])", re.U)
 union_method_message = 'Definition of "{method}" in union "{union}" is incompatible with definition in base class "{base}"'
 union_tuple_method_message = 'Definition of "{method}" in union "{union}" is incompatible with the one that its data variants get from "tuple"{hint}'
 union_method_copy_regex = re.compile(r'Definition of "\w+" in union "\w+" is incompatible with ')
@@ -500,6 +504,8 @@ internal_var_regex = re.compile(r"\s*_coconut\w* = ")
 #  Coconut puts on the definitions of methods (see Compiler.annotate_union_self, Compiler.ignore_data_op_errs, and
 #  Compiler.ignore_untyped_def)
 internal_ignore_note_regex = re.compile(r'not\s+covered\s+by\s+"type:\s+ignore\[(?:misc|(?:override|no-untyped-def),\s+unused-ignore)\]"\s+comment')
+# the same for the ones that it puts on the calls of the functions of view patterns (see Matcher.match_view)
+view_ignore_note_regex = re.compile(r'not\s+covered\s+by\s+"type:\s+ignore\[arg-type,\s+call-overload,\s+unused-ignore\]"\s+comment')
 # type checkers' messages about a function that can end without returning anything, which are about its def, or, if it's tail
 #  recursive, about the return None that Coconut puts at its end (Pyright's come first)
 missing_return_regex = re.compile(r'Function with declared return type "[^\n]*" must return value on all code paths|Missing return statement(?=\s|$)')
@@ -694,7 +700,7 @@ def is_internal_note(message, compiled_lines, line_ind):
         return True
     if internal_ignore_note_regex.search(message):
         line_regex = method_def_regex
-    elif unchecked_annotation_regex.search(message):
+    elif unchecked_annotation_regex.search(message) or view_ignore_note_regex.search(message):
         line_regex = internal_var_regex
     elif protocol_variance_regex.search(message):
         line_regex = type_param_class_regex
@@ -1254,6 +1260,7 @@ def clean_message(message):
     message = rewrite_compose_message(message)
     message = own_contains_regex.sub(r'\1tuple"', message)
     message = data_fields_of_regex.sub(r'"\1"', message)
+    message = union_never_regex.sub("", message)
     message = add_tuple_method_hint(message)
     message = add_iterator_hint(message)
     message = add_no_match_args_hint(message)

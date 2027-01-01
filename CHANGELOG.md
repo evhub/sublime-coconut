@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.7
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev141 on.)
+
+- With that version, Pyright gives the names that patterns bind exact types when compiling for Python versions below 3.10 too (such as `int` rather than `int | Any`), which also gets rid of false errors that functions whose `match` handles everything might not return, and it accepts a recursive generic union for a wider type argument (such as a `Tree[int]` for a `Tree[int | str]`). Type checking messages show the types as they're written in your code.
+- MyPy's notes about the functions of view patterns that are only about Coconut's compiled code aren't shown.
+
 ## 2.15.6
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev137 on.)
