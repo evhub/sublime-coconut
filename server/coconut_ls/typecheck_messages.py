@@ -514,8 +514,14 @@ case_fall_through_hint = " (when no case of the match on line {ln} matches, the 
 method_def_regex = re.compile(r"\s*(?:@|(?:async\s+)?def\s)")
 
 # matches MyPy's error for a variable that it can't work out all of the type of, for one of the variables that a nested call gets
-#  split up into only for type checkers (see coconut/compiler/nested_calls.py), which it doesn't say about the call itself
-stage_annotation_regex = re.compile(r'Need\s+type\s+annotation\s+for\s+"_coconut_stage_\d+"')
+#  split up into only for type checkers (see coconut/compiler/nested_calls.py) or that a statement lambda is assigned to, which it
+#  doesn't say about the call or a lambda itself
+internal_annotation_regex = re.compile(r'Need\s+type\s+annotation\s+for\s+"_coconut_(?:stage|lambda)_\d+"')
+
+# matches MyPy's error about the variance of a protocol's type variable, and a compiled class that uses a type variable that Coconut
+#  made for a type parameter, whose variance is inferred, other than by MyPy, which doesn't support TypeVar(..., infer_variance=True)
+protocol_variance_regex = re.compile(r"(?:Invariant|Covariant|Contravariant)\s+type\s+variable\s+\S+\s+used\s+in\s+protocol\s+where\s+\w+\s+one\s+is\s+expected")
+type_param_class_regex = re.compile(r"\s*class\b.*\b_coconut_typevar_")
 
 
 def mentions_internals(message):
@@ -682,25 +688,68 @@ def has_internal_notes(message):
 def is_internal_note(message, compiled_lines, line_ind):
     """Whether the message, about the given line of compiled code, is MyPy's note that it isn't checking the function that an
     annotation is in (since it doesn't check functions with no annotations), but for one of Coconut's own variables, its note
-    about one of Coconut's own type: ignore comments, or its error about one of Coconut's own variables needing an annotation."""
-    if stage_annotation_regex.search(message):
+    about one of Coconut's own type: ignore comments, or its error about one of Coconut's own variables needing an annotation or
+    being declared with the wrong variance."""
+    if internal_annotation_regex.search(message):
         return True
     if internal_ignore_note_regex.search(message):
         line_regex = method_def_regex
     elif unchecked_annotation_regex.search(message):
         line_regex = internal_var_regex
+    elif protocol_variance_regex.search(message):
+        line_regex = type_param_class_regex
     else:
         return False
     return 0 <= line_ind < len(compiled_lines) and line_regex.match(compiled_lines[line_ind]) is not None
+
+
+# matches what type checkers say where isinstance or issubclass is given a type alias, which Coconut's take (and which the compiler
+#  only knows to be one, and so only shows type checkers what it stands for, if it's from the same file; see
+#  Compiler.isinstance_calls_proc)
+type_alias_class_regex = re.compile(
+    r'Argument\s+2(?:\s+to\s+"(?:isinstance|issubclass)")?\s+has\s+incompatible\s+type\s+"(?:[^"]*\W)?TypeAliasType\b[^"]*";\s+expected\s+"_ClassInfo"'
+    r'|Argument\s+of\s+type\s+"[^"]*"\s+cannot\s+be\s+assigned\s+to\s+parameter\s+"class_or_tuple"\s+of\s+type\s+"_ClassInfo"(?:.|\n)*"TypeAliasType"\s+is\s+not\s+assignable\s+to\s+(?:"type"|type\s+"_ClassInfo")',
+)
+# matches what MyPy can also say about that
+generic_class_regex = re.compile(r"Parameterized\s+generics\s+cannot\s+be\s+used\s+with\s+class\s+or\s+instance\s+checks")
+python_isinstance_regex = re.compile(r"\bpy_is(?:instance|subclass)\b")
+
+
+def get_type_alias_class_lines(messages):
+    """Get the places of the given [(place, MyPy message), ...] where isinstance or issubclass is given a type alias."""
+    return frozenset(place for place, message in messages if type_alias_class_regex.search(message))
+
+
+def is_type_alias_class_error(message, compiled_line, has_type_alias=False):
+    """Whether the message, about the given line of compiled code, is a type checker's error about isinstance or issubclass being
+    given a type alias, where has_type_alias is whether that line is known to do that."""
+    return (
+        type_alias_class_regex.search(message) is not None
+        or has_type_alias and generic_class_regex.search(message) is not None
+    ) and python_isinstance_regex.search(compiled_line) is None
+
+
+# matches what Pyright can say about an update section in a loop that updates a variable that it's narrowed, as in 'x |>= (.n = 1)'
+#  under 'if isinstance(x, A):', since it gives a lambda's parameter the type Never if it gets to it before it knows what the variable
+#  can be after the loop's first time (see update_check_lambda in the compiler)
+unknown_update_regex = re.compile(
+    r'Argument of type "(?:\(_coconut_upd_obj: Never\b[^\n]*" cannot be assigned to parameter "_coconut_check"'
+    r'|[^\n]*" cannot be assigned to parameter "_coconut_new_value" of type "Never")'
+)
 
 
 class CopiedErrors(object):
     """Finds the errors that are about the same code, or another copy of it, as the same error that it already has. Type
     checkers check the code of a case of a case def with several type(...) signatures once for each of them (see
     coconut/compiler/case_checks.py), and what's wrong with it for one of them is usually wrong with it for all of them,
-    other than for the types that the message gives."""
+    other than for the types that the message gives.
 
-    def __init__(self):
+    This also finds the errors about Coconut's isinstance being given what only Python's own doesn't take (see
+    is_type_alias_class_error), for which mypy_messages has to have all of MyPy's [((path, line index), message), ...], and
+    Pyright's errors about updates of what it doesn't know the type of yet (see unknown_update_regex)."""
+
+    def __init__(self, mypy_messages=()):
+        self.type_alias_class_lines = get_type_alias_class_lines(mypy_messages)
         # {(path, compiled line, message without its types): the index of the first such line with that error}
         self.first_line_inds = {}
         # the (path, line index, start of the error)s of the errors so far
@@ -711,7 +760,7 @@ class CopiedErrors(object):
         self.union_methods = set()
 
     def is_copy(self, message, path, compiled_lines, line_ind):
-        """Whether the given error message for the given line of the compiled Coconut code at the given path is one."""
+        """Whether the given error message for the given line of the compiled Coconut code at the given path shouldn't be shown."""
         if not 0 <= line_ind < len(compiled_lines):
             return False
         # (which includes the number of the Coconut line that it's from)
@@ -719,6 +768,10 @@ class CopiedErrors(object):
         line_num = coconut_line_num_regex.search(compiled_line)
         if not line_num:
             return False
+        if is_type_alias_class_error(message, compiled_line, (path, line_ind) in self.type_alias_class_lines):
+            return True
+        if unknown_update_regex.match(message):
+            return True
         message = clean_message(message)
         # (type checkers also check how many positional patterns there are in the match statements that they see the cases as, which
         #  come after what checks the data patterns)
