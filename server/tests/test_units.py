@@ -741,6 +741,36 @@ def test_ignore_comment_notes():
     # (nor are its errors about the variables that Coconut splits up nested calls into for type checkers)
     for name, is_own in (("_coconut_stage_12", True), ("xs", False)):
         assert is_internal_note('Need type annotation for "' + name + '"  [var-annotated]', ["    " + name + " = list()"], 0) is is_own, name
+    # (nor are its errors about the variance of a class's type parameters, which is inferred, unlike that of a TypeVar)
+    variance_error = 'Invariant type variable "T" used in\nprotocol where covariant one is expected  [misc]'
+    for line, is_own in (
+        ("    class P(typing.Protocol, _coconut.typing.Generic[_coconut_typevar_T_0]):  #1", True),
+        ("class P(typing.Protocol[T]):  #1", False),
+    ):
+        assert is_internal_note(variance_error, [line], 0) is is_own, line
+
+
+def test_type_alias_class_errors():
+    # type checkers don't know that Coconut's isinstance takes type aliases, but other errors about what it takes are right
+    from coconut_ls.typecheck_messages import CopiedErrors
+    mypy_error = 'Argument 2 to "isinstance" has incompatible type\n"TypeAliasType"; expected "_ClassInfo"  [arg-type]'
+    pyright_error = (
+        'Argument of type "TypeAliasType" cannot be assigned to parameter "class_or_tuple" of type "_ClassInfo" in function "isinstance"\n'
+        '  Type "TypeAliasType" is not assignable to type "_ClassInfo"\n    "TypeAliasType" is not assignable to "type"'
+    )
+    for error, is_wrong in (
+        (mypy_error, True),
+        (mypy_error.replace('"TypeAliasType"', '"tuple[type[int], TypeAliasType]"'), True),
+        (mypy_error.replace("TypeAliasType", "int"), False),
+        (pyright_error, True),
+        (pyright_error.replace("TypeAliasType", "int"), False),
+    ):
+        assert CopiedErrors().is_copy(error, "c.coco", ["isinstance(x, A)  #1"], 0) is is_wrong, error
+        assert not CopiedErrors().is_copy(error, "c.coco", ["py_isinstance(x, A)  #1"], 0), error
+    generic_error = "Parameterized generics cannot be used with class or instance checks  [misc]"
+    for line_ind in (0, 1):
+        copied_errors = CopiedErrors([(("c.coco", line_ind), mypy_error)])
+        assert copied_errors.is_copy(generic_error, "c.coco", ["isinstance(x, A)  #1"], 0) is (line_ind == 0)
 
 
 def test_copied_errors():
