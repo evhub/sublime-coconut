@@ -2,10 +2,11 @@
 
 ## 2.15.6
 
-(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev136 on.)
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev137 on.)
 
 - That version's `isinstance` and `issubclass` accept type aliases, as in `isinstance(x, Number)` after `type Number = int | float`, so type checkers' errors about that aren't shown, including for type aliases from other files. Python's own are highlighted as `py_isinstance` and `py_issubclass`.
 - MyPy's errors about the variance of a protocol's type parameters, as in `class Box[T](Protocol)`, aren't shown, since Coconut infers it.
+- Fewer false type checking errors: Pyright's about updating a variable in a loop, as in `if isinstance(last, A): last |>= (.n = 5)`, and MyPy's asking for annotations of statement lambdas with patterns.
 
 ## 2.15.5
 

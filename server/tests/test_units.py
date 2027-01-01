@@ -739,7 +739,7 @@ def test_ignore_comment_notes():
             assert is_internal_note(note, [line], 0) is (is_own and on_method), (codes, line)
         assert not is_internal_note(note, ["def f(x): pass"], 1)
     # (nor are its errors about the variables that Coconut splits up nested calls into for type checkers)
-    for name, is_own in (("_coconut_stage_12", True), ("xs", False)):
+    for name, is_own in (("_coconut_stage_12", True), ("_coconut_lambda_0", True), ("xs", False)):
         assert is_internal_note('Need type annotation for "' + name + '"  [var-annotated]', ["    " + name + " = list()"], 0) is is_own, name
     # (nor are its errors about the variance of a class's type parameters, which is inferred, unlike that of a TypeVar)
     variance_error = 'Invariant type variable "T" used in\nprotocol where covariant one is expected  [misc]'
@@ -771,6 +771,10 @@ def test_type_alias_class_errors():
     for line_ind in (0, 1):
         copied_errors = CopiedErrors([(("c.coco", line_ind), mypy_error)])
         assert copied_errors.is_copy(generic_error, "c.coco", ["isinstance(x, A)  #1"], 0) is (line_ind == 0)
+    # (nor does Pyright always know the type of what an update section in a loop updates)
+    update_error = 'Argument of type "Literal[5]" cannot be assigned to parameter "_coconut_new_value" of type "Never" in function "__call__"'
+    for error, is_wrong in ((update_error, True), (update_error.replace("Never", "str"), False)):
+        assert CopiedErrors().is_copy(error, "c.coco", ["x = _coconut_update(x)  #1"], 0) is is_wrong, error
 
 
 def test_copied_errors():
