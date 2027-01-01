@@ -523,6 +523,13 @@ COMPOSITION_TYPECHECK_MESSAGES = [
 ]
 
 NEWEST_TYPECHECK_MESSAGES = [
+    # (the Never that the type of a field that's just a generic union is in a Union with)
+    ('Type "Tree | _coconut_never_type_Tree" is not assignable to return type "int"', 'Type "Tree" is not assignable to return type "int"'),
+    (
+        'Type "Tree[A@Tree] | NoReturn | None" is not assignable to return type "Outer._coconut_never_type_Tree | Leaf[int]"',
+        'Type "Tree[A@Tree] | None" is not assignable to return type "Leaf[int]"',
+    ),
+    ('Type "NoReturn" is not assignable to type "int"', 'Type "NoReturn" is not assignable to type "int"'),
     (
         'Argument 1 to "must_not_be_text_in_expr" has incompatible type "MatchedText[str]"; expected "MatchedText[object] | None"  [arg-type]',
         string_pattern_message("str") + "  [arg-type]",
@@ -738,6 +745,10 @@ def test_ignore_comment_notes():
         for line, on_method in (("    def f(self: U) -> int:  #1", True), ("    @overload  #1", True), ("    y = f(1)  #1", False)):
             assert is_internal_note(note, [line], 0) is (is_own and on_method), (codes, line)
         assert not is_internal_note(note, ["def f(x): pass"], 1)
+    # (or for the ones that it puts on the calls of the functions of view patterns)
+    view_note = 'Error code "attr-defined" not covered by "type: ignore[arg-type, call-overload, unused-ignore]" comment'
+    for line, is_own in (("    _coconut_view_result_0 = (f)(x)  #1", True), ("    y = f(1)  #1", False)):
+        assert is_internal_note(view_note, [line], 0) is is_own, line
     # (nor are its errors about the variables that Coconut splits up nested calls into for type checkers)
     for name, is_own in (("_coconut_stage_12", True), ("_coconut_lambda_0", True), ("xs", False)):
         assert is_internal_note('Need type annotation for "' + name + '"  [var-annotated]', ["    " + name + " = list()"], 0) is is_own, name
