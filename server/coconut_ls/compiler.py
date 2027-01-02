@@ -15,7 +15,7 @@ import traceback
 from contextlib import contextmanager
 
 from .notebooks import InvalidNotebook, format_cell, format_notebook
-from .sourcemap import CompiledDocument, word_occurrences
+from .sourcemap import CompiledDocument, split_lines, word_occurrences
 from .uris import uri_to_path
 
 SEVERITY_ERROR = 1
@@ -444,7 +444,7 @@ def _error_range(err, source_lines):
     line = min(int(ln) - 1, max(len(source_lines) - 1, 0))
     doc_line = source_lines[line] if source_lines else ""
     snippet = snippet or ""
-    snippet_lines = snippet.splitlines() or [""]
+    snippet_lines = split_lines(snippet) or [""]
     start_col = point if isinstance(point, int) else 0
 
     # the snippet may have been reformatted; re-anchor columns on the real document line
@@ -630,7 +630,7 @@ def compile_coconut(code, settings=None):
     """Compile code; returns {"compiled": str or None, "diagnostics": [...], "info": {...}}. If the other_errors setting is False, only
     looks for the first syntax error, which takes less time for code that has any, and the result says whether there "could_be_others"."""
     settings = dict(DEFAULT_SETTINGS, **(settings or {}))
-    source_lines = code.splitlines()
+    source_lines = split_lines(code)
     diagnostics = []
     compiled = None
     could_be_others = False

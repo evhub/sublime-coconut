@@ -166,7 +166,8 @@ custom_op_regex = re.compile(r"(?<!\w)_coconut_op((?:_U[0-9a-f]+)+)\b")
 # the names that Coconut gives the variables of where blocks and of the cases of case defs, type parameters below Python 3.12,
 #  and dotted functions, as in _coconut_where_x_0 for x (but not _coconut_case_match_to_0, which is what a case matches)
 scoped_name_regex = re.compile(r"(?<!\w)_coconut_(?:where|typevar|dotted|case(?!_match_(?:to|check)_\d|_def_exhaustiveness_check_))_(\w+?)_\d+\b", re.U)
-# (and of comprehensions that Coconut made out of map and filter, as in _coconut_comp_x or _coconut_comp_1_x for x)
+# (and of comprehensions that Coconut made out of map and filter, or whose variables it had to rename, as in _coconut_comp_x or
+#  _coconut_comp_1_x for x)
 comp_var_regex = re.compile(r"(?<!\w)_coconut_comp_(?:\d+_)?(?=[^\W\d])", re.U)
 
 # the checks that Coconut generates for type checkers to make sure that pattern-matching
@@ -276,7 +277,7 @@ tuple_method_hints = {
 # what Pyright says about a __contains__ of a data type that doesn't return a bool (which it gets from _coconut.data_own.contains)
 own_contains_regex = re.compile(r'^(Method "__contains__" overrides class ")contains"')
 # how type checkers show the fields of a data type with its own __iter__ or __getitem__, which are just a tuple in the Coconut code
-data_fields_of_regex = re.compile(r'"(?:_coconut\.)?data_fields_of\[([^"]*)\]"')
+data_fields_of_regex = re.compile(r'"(?:_coconut\.)?data_(?:fields|items)_of\[([^"]*)\]"')
 # how Pyright shows the Never that the type of a field that's just a generic union is in a Union with (see
 #  Compiler.recursive_union_types), which adds nothing to the type (unless Coconut puts it there, Pyright leaves it out itself)
 union_never_type = r"(?:(?:\w+\.)*_coconut_never_type_\w+|NoReturn|Never)"
