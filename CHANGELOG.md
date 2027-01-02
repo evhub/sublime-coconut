@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.15.8
+
+(Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev144 on.)
+
+- Errors, symbols, hovers, and everything else are on the right lines in files with unusual characters that Python doesn't see as the end of a line, such as form feeds and the Unicode line separator.
+- Clearer messages from MyPy about recursive variants of large unions with that version.
+
 ## 2.15.7
 
 (Coconut's own `coconut --lsp` does the same from `coconut-develop` 3.4.0.post0.dev141 on.)

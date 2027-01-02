@@ -16,10 +16,21 @@ IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 STRING_PREFIX_CHARS = "rRbBuUfFtT"
 
 
+def split_lines(text, keep_newlines=False):
+    """Version of text.splitlines that only splits lines where Python (and thus Coconut's line numbers) and editors do, and so not at
+    the other characters that str.splitlines splits lines at, such as form feeds and the separators U+2028 and U+0085."""
+    if keep_newlines:
+        return re.findall(r"[^\r\n]*(?:\r\n?|\n)|[^\r\n]+", text)
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if not lines[-1]:
+        lines.pop()
+    return lines
+
+
 def parse_line_map(compiled):
     """Return, for each compiled line, the 0-based Coconut source line it came from (or None)."""
     line_map = []
-    for line in compiled.splitlines():
+    for line in split_lines(compiled):
         m = LINE_COMMENT_RE.search(line)
         line_map.append(int(m.group(1)) - 1 if m else None)
     return line_map
@@ -136,8 +147,8 @@ class CompiledDocument(object):
     def __init__(self, source, compiled):
         self.source = source
         self.compiled = compiled
-        self.source_lines = source.splitlines()
-        self.compiled_lines = compiled.splitlines()
+        self.source_lines = split_lines(source)
+        self.compiled_lines = split_lines(compiled)
         self.line_map = parse_line_map(compiled)
         self.src_to_compiled = {}
         for ci, si in enumerate(self.line_map):

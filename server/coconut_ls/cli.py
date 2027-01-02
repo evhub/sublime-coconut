@@ -33,6 +33,7 @@ from . import COCONUT_VERSION, __version__
 from .compiler import SEVERITY_ERROR, SEVERITY_INFORMATION, make_range
 from .notebook import Layout, cell_diagnostics, cells_in, combine, compile_cells, notebook_diagnostics, shifted
 from .notebooks import InvalidNotebook, shown_cell
+from .sourcemap import split_lines
 from .symbols import COCONUT_EXTENSIONS, NOTEBOOK_EXTENSION, iter_coconut_files
 from .uris import source_encoding
 
@@ -355,7 +356,7 @@ def loc_to_json(engine, loc):
 def format_loc(engine, loc):
     path, line, start, end = loc
     try:
-        text = engine.files.text(path).splitlines()[line].strip()
+        text = split_lines(engine.files.text(path))[line].strip()
     except Exception:
         text = ""
     path, cell, line = engine.place(path, line)

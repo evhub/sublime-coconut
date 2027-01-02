@@ -50,6 +50,7 @@ from .sourcemap import (
     blank_strings_and_comments,
     leading_whitespace,
     parse_line_map,
+    split_lines,
     word_at,
     word_occurrences,
 )
@@ -217,7 +218,7 @@ class Analyzer(object):
         # (the python setting: the interpreter or environment whose packages the code uses, if not found automatically)
         self.python = python
         self.text = text
-        self.lines = text.splitlines()
+        self.lines = split_lines(text)
         if text.endswith("\n") or not self.lines:
             self.lines.append("")
         self.use_compiled(good)
@@ -808,7 +809,7 @@ class Analyzer(object):
         else:
             try:
                 with open(path, encoding=source_encoding(path)) as f:
-                    lines = f.read().splitlines()
+                    lines = split_lines(f.read())
             except (OSError, UnicodeDecodeError):
                 return None
         name = n.name
@@ -1438,7 +1439,7 @@ def map_into_coconut_file(py_path, coco_path, py_line, name):
             coco_text = f.read()
     except (OSError, UnicodeDecodeError):
         return coco_path, 0, 0, 0
-    coco_lines = coco_text.splitlines()
+    coco_lines = split_lines(coco_text)
     try:
         with open(py_path, encoding="utf-8") as f:
             py_text = f.read()

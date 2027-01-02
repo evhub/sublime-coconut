@@ -9,10 +9,23 @@ import pytest
 from coconut_ls import docs
 from coconut_ls.compiler import compile_coconut, repair_source
 from coconut_ls.scopes import FileScopes
-from coconut_ls.sourcemap import CompiledDocument, LineDiff, blank_strings_and_comments, word_occurrences
+from coconut_ls.sourcemap import CompiledDocument, LineDiff, blank_strings_and_comments, split_lines, word_occurrences
 from coconut_ls.uris import path_to_uri, uri_to_path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def test_split_lines():
+    for text in ("", "a", "a\n", "a\n\nb", "a\r\nb\rc\n\r", "\n", "\r\n"):
+        for keep_newlines in (False, True):
+            assert split_lines(text, keep_newlines) == text.splitlines(keep_newlines), (text, keep_newlines)
+    # only where Python and editors split lines, unlike str.splitlines
+    odd_line = u"x = 'a\x0cb\x85c\u2028d'"
+    assert split_lines(odd_line + "\r\ny") == [odd_line, "y"]
+    # so what's after them is on the right line
+    src = u"# a\x0cb\n" + odd_line + "\ndef f(y) = y + 1\n"
+    doc = CompiledDocument(src, compile_coconut(src)["compiled"])
+    assert doc.source_lines == src.split("\n")[:-1]
 
 
 def test_blank_strings_and_comments():
@@ -523,6 +536,7 @@ COMPOSITION_TYPECHECK_MESSAGES = [
 ]
 
 NEWEST_TYPECHECK_MESSAGES = [
+    ('"data_items_of[tuple[int, str]]" is not assignable to "int"', '"tuple[int, str]" is not assignable to "int"'),
     # (the Never that the type of a field that's just a generic union is in a Union with)
     ('Type "Tree | _coconut_never_type_Tree" is not assignable to return type "int"', 'Type "Tree" is not assignable to return type "int"'),
     (
